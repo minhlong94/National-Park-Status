@@ -1258,3 +1258,15 @@ Requirements:
 - The map updates when the data refreshes.
 - The more serious dots show on top of the other dots.
 - Status: done.
+
+### R75. Park status map: no description, full width
+
+Request from the owner (edited for clarity):
+
+> The description of the park status map ("The status of each park now, from the NPS alerts, …") is not necessary. I also want the map to be full width.
+
+Requirements:
+
+- The park status map section has no description text. It shows the heading, the map and the legend.
+- The map uses the full width of the page content (the same width as the park table).
+- Status: done.
