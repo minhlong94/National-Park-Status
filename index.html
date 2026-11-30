@@ -11,19 +11,19 @@
 :root{
   --paper:#EEF0EA; --panel:#F8F9F5; --ink:#22313A; --muted:#5E6B66; --line:#CDD3CB;
   --pine:#2F5D4A; --pine-ink:#F3F6F1;
-  --open:#3C7A4F; --partial:#B07A12; --closed:#B23A2E; --info:#3E6A8A;
+  --open:#3C7A4F; --partial:#B07A12; --closed:#B23A2E; --info:#3E6A8A; --seas:#D4A90F; --mroad:#7A4FB5;
   --y0:#8a99a8; --y1:#2a78d6; --y2:#eb6834; --y3:#1baf7a; --temp:#e34948; --rain:#4a3aa7; --snow:#7d8ea3; --fall:#b5651d; --wash:rgba(34,49,58,.06); --now-wash:rgba(60,122,79,.09);
   box-sizing:border-box;
   padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --paper:#161D1A; --panel:#1E2724; --ink:#E4E9E4; --muted:#9AA8A1; --line:#33413B;
-  --pine:#3F7A60; --pine-ink:#F3F6F1; --open:#6DB585; --partial:#E0A93A; --closed:#E2695C; --info:#7FA9C8;
+  --pine:#3F7A60; --pine-ink:#F3F6F1; --open:#6DB585; --partial:#E0A93A; --closed:#E2695C; --info:#7FA9C8; --seas:#EDCB45; --mroad:#B48DEB;
   --y0:#7f8d9b; --y1:#3987e5; --y2:#d95926; --y3:#199e70; --temp:#e66767; --rain:#9085e9; --snow:#a3b3c6; --fall:#c9772a; --wash:rgba(228,233,228,.07); --now-wash:rgba(109,181,133,.10);
 }}
 :root[data-theme="dark"]{
   --paper:#161D1A; --panel:#1E2724; --ink:#E4E9E4; --muted:#9AA8A1; --line:#33413B;
-  --pine:#3F7A60; --pine-ink:#F3F6F1; --open:#6DB585; --partial:#E0A93A; --closed:#E2695C; --info:#7FA9C8;
+  --pine:#3F7A60; --pine-ink:#F3F6F1; --open:#6DB585; --partial:#E0A93A; --closed:#E2695C; --info:#7FA9C8; --seas:#EDCB45; --mroad:#B48DEB;
   --y0:#7f8d9b; --y1:#3987e5; --y2:#d95926; --y3:#199e70; --temp:#e66767; --rain:#9085e9; --snow:#a3b3c6; --fall:#c9772a; --wash:rgba(228,233,228,.07); --now-wash:rgba(109,181,133,.10);
 }
 *,*::before,*::after{box-sizing:inherit}
@@ -265,6 +265,15 @@ tr.detail[hidden]{display:none}
 .histsec td{font-size:14px}
 .dur{font-variant-numeric:tabular-nums;white-space:nowrap}
 .fallsec{margin-top:34px}
+.smapsec{margin:0 0 22px}
+.smapsec h2{font-size:22px;margin:0 0 4px;font-weight:700}
+.smapsec>p{color:var(--muted);margin:0 0 10px;max-width:80ch;font-size:14px}
+.smap{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:6px;max-width:980px}
+.smap svg{display:block;width:100%;height:auto}
+.smap .sdot{cursor:pointer;outline:none}
+.smap .sdot:focus-visible{stroke:var(--info);stroke-width:3}
+.smap .inset rect{fill:var(--paper);stroke:var(--line)}
+.smap .inset text{fill:var(--muted);font:12px "Public Sans",system-ui,sans-serif}
 .fallsec h2{font-size:26px;margin:0 0 4px;font-weight:700}
 .fallsec>p{color:var(--muted);margin:0 0 12px;max-width:80ch}
 .fctl{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
@@ -274,7 +283,7 @@ tr.detail[hidden]{display:none}
 .fctl button{padding:7px 12px;font-weight:500}
 .fgrid{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(220px,1fr);gap:16px;align-items:start}
 @media (max-width:760px){.fgrid{grid-template-columns:1fr}}
-.fmap{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:6px}
+.fmap,.smap{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:6px}
 .fmap svg{display:block;width:100%;height:auto}
 .fmap .dot{cursor:pointer;outline:none}
 .fmap .dot:focus-visible{stroke:var(--info);stroke-width:3}
@@ -426,6 +435,13 @@ footer a{color:var(--info)}
     <div><strong id="t-road">–</strong><span>Road closures and alerts</span></div>
     <div><strong id="t-trail">–</strong><span>Trail closures and alerts</span></div>
     <div><strong id="t-wx">–</strong><span>Active weather warnings</span></div>
+  </section>
+
+  <section class="smapsec" id="statusmap" aria-labelledby="smh">
+    <h2 id="smh">Park status map</h2>
+    <p>The status of each park now, from the NPS alerts, the road data and the seasonal closures. Put the pointer on a park (or tap it) to see the reasons. Click a park to open it in the table.</p>
+    <div class="smap" id="smapbox"><p class="none" style="padding:12px">Loading the map…</p></div>
+    <div class="flegend" id="slegend"></div>
   </section>
 
   <div class="searchbar">
@@ -1999,6 +2015,7 @@ function render(){
     $("t-open").textContent=tOpen; $("t-partial").textContent=tPart; $("t-closed").textContent=tClosed;
     $("t-road").textContent=tRoad; $("t-trail").textContent=tTrail; $("t-wx").textContent=tWx;
   }
+  renderStatusMap();
 }
 
 // ---- Storms and heavy snow in the 7-day forecast (R38, R66) ----
@@ -2859,6 +2876,17 @@ const FALL_STATE = {
   none:  {label: "No clear fall color", color: "none", r: 4}
 };
 let fallDay = null, mapReady = null;
+// The US map (states and projection), loaded once for the fall color map and the status map
+let usBaseP = null;
+function usBase(){
+  return usBaseP || (usBaseP = (async () => {
+    for (const src of MAP_LIBS) await loadScript(src);
+    const us = await (await fetch(MAP_STATES)).json();
+    const path = d3.geoPath();
+    const proj = d3.geoAlbersUsa().scale(1300).translate([487.5, 305]);
+    return {proj, states: topojson.feature(us, us.objects.states).features.map(f => `<path d="${path(f)}"/>`).join("")};
+  })().catch(e => { usBaseP = null; throw e; }));
+}
 function loadScript(src){
   return new Promise((resolve, reject) => { const s = document.createElement("script"); s.src = src; s.onload = resolve; s.onerror = () => reject(new Error(src)); document.head.appendChild(s); });
 }
@@ -2919,11 +2947,7 @@ function buildFallMap(){
   if (mapReady) return mapReady;
   const box = $("fmapbox");
   mapReady = (async () => {
-    for (const src of MAP_LIBS) await loadScript(src);
-    const us = await (await fetch(MAP_STATES)).json();
-    const path = d3.geoPath();
-    const proj = d3.geoAlbersUsa().scale(1300).translate([487.5, 305]);
-    const states = topojson.feature(us, us.objects.states).features.map(f => `<path d="${path(f)}"/>`).join("");
+    const {proj, states} = await usBase();
     let dots = "";
     PARKS.forEach(p => {
       const xy = proj([p.lon, p.lat]);
@@ -2961,6 +2985,131 @@ function buildFallMap(){
   });
   return mapReady;
 }
+// ---- Park status map (R74) ----
+// One dot for each park. The first that applies sets the color:
+// red = park closed; purple = a major road is closed (also for the season); yellow = a seasonal closure now; green = none of these.
+const SMAP = {
+  closed: {label: "Park closed", color: "var(--closed)"},
+  road:   {label: "Major road closed", color: "var(--mroad)"},
+  season: {label: "Seasonal closure", color: "var(--seas)"},
+  open:   {label: "No major closure", color: "var(--open)"},
+  none:   {label: "No data yet", color: "var(--muted)"}
+};
+const MINOR_RD = /campground|loop|picnic|parking|trailhead|unpaved|4wd|4x4|high.clearance|backcountry|service road|primitive|spur/i;
+const majorRoad = n => ROADS.some(r => r.name.toLowerCase() === (n || "").toLowerCase()) ||
+  (/\b(highway|hwy|road|rd|drive|parkway|route|byway)\b/i.test(n || "") && !MINOR_RD.test(n || ""));
+// A road of the "Seasonal road history" (for example Tioga Road): closed for the season now? From the recorded dates:
+// closed after this year's closing date, 2 weeks after the usual (median) closing date, or before the usual opening date.
+function seasonRoadClosed(road){
+  const rows = parseRoad(road), t = todayDoy(), cur = rows.find(r => r.y === new Date().getFullYear());
+  const closes = rows.filter(r => r.cd !== null && r.cd < 365).map(r => r.cd), opens = rows.filter(r => r.od !== null).map(r => r.od);
+  if (cur && cur.cd !== null && cur.cd < 365 && t >= cur.cd) return `closed for the season on ${cur.c}`;
+  if (closes.length && t > median(closes) + 14) return `usually closed for the season by now (usual closing: about ${doyLabel(median(closes))})`;
+  if ((!cur || cur.od === null || t < cur.od) && opens.length && t < median(opens)) return `closed for the season (usually opens about ${doyLabel(median(opens))})`;
+  return null;
+}
+function mapStatus(p){
+  const list = state.loaded ? (state.alerts || {})[p.code] : null;
+  const uniq = a => [...new Set(a.filter(Boolean))];
+  if (list && parkStatus(list).cls === "closed") return {k: "closed", why: uniq(list.filter(a => a.fullClose).map(a => a.title))};
+  const S = window.PARK_SEASONAL && PARK_SEASONAL.parks[p.code];
+  const today = isoDay(new Date());
+  const now = S ? seasonalLists(S).now : [];
+  const road = [];
+  ((state.roads || {})[p.code] || []).forEach(r => { if (r.closed && majorRoad(r.name)) road.push(`${r.name}: ${roadState(r).toLowerCase()}`); });
+  condRoads(p.code).forEach(r => { if (condIsClosure(r.c) && majorRoad(r.n) && !MINOR_RD.test(r.c) && !/\bhc\b/i.test(r.c)) road.push(`${r.n}: ${r.c.toLowerCase()}`); });
+  ROADS.filter(r => r.park === p.code).forEach(r => { const w = seasonRoadClosed(r); if (w) road.push(`${r.name}: ${w}`); });
+  (((state.roads || {})._events || {})[p.id] || []).forEach(ev => { if (ev.lvl === 2 && !ev.soon) road.push(`${ev.n} (NPS road event)`); });
+  ((S && S.roads && S.roads.items) || []).forEach(r => { if (r.open && r.close && (today < r.open || today > r.close)) road.push(`${r.n}: closed for the season`); });
+  now.forEach(c => { if (majorRoad(c.n)) road.push(`${c.n}: seasonal closure until ${fmtD(c.to)}`); });
+  (list || []).forEach(a => { if (a.isClosure && a.type === "road" && majorRoad(a.title)) road.push(a.title); });
+  if (road.length) return {k: "road", why: uniq(road)};
+  const seas = now.filter(c => !majorRoad(c.n)).map(c => `${c.n}: until ${fmtD(c.to)}`);
+  if (seas.length) return {k: "season", why: uniq(seas)};
+  if (!list) return {k: "none", why: []};
+  const other = list.filter(a => a.isClosure).length;
+  return {k: "open", why: other ? [`${other} other closure alert${other > 1 ? "s" : ""} (for example trails or facilities)`] : []};
+}
+let smapReady = null;
+function buildStatusMap(){
+  if (smapReady) return smapReady;
+  const box = $("smapbox");
+  smapReady = usBase().then(({proj, states}) => {
+    const off = {USVI: [852, 482], AS: [852, 532]}; // parks that are not on the US map: small boxes at the bottom right
+    let dots = "", insets = "";
+    PARKS.forEach(p => {
+      let xy = proj([p.lon, p.lat]);
+      if (!xy){
+        const k = p.st === "USVI" ? "USVI" : p.st === "AS" ? "AS" : null;
+        if (!k) return;
+        xy = off[k];
+        insets += `<g class="inset"><rect x="${xy[0] - 16}" y="${xy[1] - 17}" width="130" height="34" rx="4"/><text x="${xy[0] + 14}" y="${xy[1] + 4}">${k === "AS" ? "American Samoa" : "Virgin Islands"}</text></g>`;
+      }
+      dots += `<circle class="sdot" data-park="${p.id}" cx="${xy[0].toFixed(1)}" cy="${xy[1].toFixed(1)}" r="6" tabindex="0" role="button"/>`;
+    });
+    box.innerHTML = `<svg viewBox="0 0 975 620" role="group" aria-label="Map of the parks and their status now">
+      <g fill="var(--paper)" stroke="var(--line)" stroke-width="1">${states}</g>${insets}${dots}</svg><div class="mtip" hidden></div>`;
+    const tip = box.querySelector(".mtip");
+    let tapped = null;
+    const show = (c, e) => {
+      const p = PARK_BY[c.dataset.park], m = mapStatus(p);
+      tip.replaceChildren();
+      const h = document.createElement("div"); h.className = "mth"; h.textContent = p.name; tip.append(h);
+      const line = t => { const d = document.createElement("div"); d.textContent = t; tip.append(d); };
+      line(SMAP[m.k].label);
+      m.why.slice(0, 4).forEach(t => line("• " + t));
+      if (m.why.length > 4) line(`+${m.why.length - 4} more`);
+      tip.hidden = false;
+      const bx = box.getBoundingClientRect(), r = c.getBoundingClientRect();
+      let x = (e && e.clientX != null ? e.clientX : r.right) - bx.left + 12, y = (e && e.clientY != null ? e.clientY : r.top) - bx.top + 12;
+      if (x + tip.offsetWidth > bx.width) x = Math.max(0, x - tip.offsetWidth - 24);
+      if (y + tip.offsetHeight > bx.height) y = Math.max(0, bx.height - tip.offsetHeight);
+      tip.style.left = x + "px"; tip.style.top = y + "px";
+    };
+    box.querySelectorAll(".sdot").forEach(c => {
+      c.addEventListener("pointermove", e => { if (e.pointerType === "mouse") show(c, e); });
+      c.addEventListener("pointerleave", e => { if (e.pointerType === "mouse") tip.hidden = true; });
+      c.addEventListener("focus", () => show(c));
+      c.addEventListener("blur", () => { tip.hidden = true; tapped = null; });
+      // Mouse: a click opens the park. Touch: the first tap shows the reasons, a second tap on the same park opens it.
+      c.addEventListener("click", e => {
+        if (e.pointerType && e.pointerType !== "mouse" && tapped !== c.dataset.park){ tapped = c.dataset.park; show(c); return; }
+        goToPark(c.dataset.park);
+      });
+      c.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); goToPark(c.dataset.park); } });
+    });
+    renderStatusMap();
+  }).catch(() => {
+    smapReady = null;
+    box.innerHTML = `<p class="none" style="padding:12px">The map did not load. The table below shows the same status.</p>`;
+  });
+  return smapReady;
+}
+function renderStatusMap(){
+  const box = $("smapbox");
+  if (!box) return;
+  const svg = box.querySelector("svg");
+  const n = {closed: 0, road: 0, season: 0, open: 0, none: 0};
+  const ms = {};
+  PARKS.forEach(p => { ms[p.id] = mapStatus(p); n[ms[p.id].k]++; });
+  $("slegend").innerHTML = Object.keys(SMAP).filter(k => k !== "none" || n.none).map(k =>
+    `<span><i style="width:12px;height:12px;background:${SMAP[k].color}"></i>${SMAP[k].label} (${n[k]})</span>`).join("");
+  if (!svg){ buildStatusMap(); return; }
+  const k = Math.min(2, Math.max(1, 975 / Math.max(1, svg.getBoundingClientRect().width) * 0.55));
+  const order = {open: 0, none: 0, season: 1, road: 2, closed: 3};
+  svg.querySelectorAll(".sdot").forEach(c => {
+    const m = ms[c.dataset.park], st = SMAP[m.k];
+    c.setAttribute("r", ((m.k === "closed" ? 7 : 6) * k).toFixed(1));
+    c.setAttribute("fill", st.color);
+    c.setAttribute("stroke", m.k === "closed" ? "var(--ink)" : "var(--panel)"); // a dark ring on red dots (red and green look alike to some readers)
+    c.setAttribute("stroke-width", m.k === "closed" ? 2.5 : 1.5);
+    c.setAttribute("aria-label", `${PARK_BY[c.dataset.park].name}: ${st.label}${m.why.length ? ". " + m.why.slice(0, 3).join(". ") : ""}`);
+    c.dataset.o = order[m.k];
+  });
+  // The more serious dots go on top
+  [...svg.querySelectorAll(".sdot")].sort((a, b) => a.dataset.o - b.dataset.o).forEach(c => c.parentNode.appendChild(c));
+}
+window.addEventListener("resize", () => { clearTimeout(window.smapTimer); window.smapTimer = setTimeout(renderStatusMap, 150); });
 function initFallMap(){
   const t = todayDoy();
   fallDay = Math.min(348, Math.max(212, t)); // outside the fall period, start at Aug 1 or Dec 15

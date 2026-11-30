@@ -8,6 +8,7 @@ This page shows the current conditions of all 64 U.S. national parks, including 
 
 ## What the page shows
 
+- **Park status map**: a US map with a dot for each park (American Samoa and the Virgin Islands in small boxes). Red: the park is closed. Purple: a major road is closed (also for the season). Yellow: a seasonal closure now (for example a campground or visitor center). Green: none of these. Put the pointer on a dot (or tap it) to see the reasons. Click it to open the park in the table.
 - **Status of each park**: open, partial closures or closed. The status comes from official NPS alerts. Put the pointer on the status to see the names of the closures.
 - **Number of alerts** for roads, trails, facilities and other subjects. Click a park row to see all its alerts and a 7-day forecast (the days are side by side; on a narrow screen, swipe the row). Each alert shows its headline. Click the headline to read the text. The heading of each section shows the number of closures. **Show all alert details** opens all alerts of the park. The closure history is at the end of the park details.
 - **Past snow**: the snow of the last 7 days and the snow on the ground now show with the current weather. The park details show the snow of today, yesterday, the last 7 days and the last 30 days.
