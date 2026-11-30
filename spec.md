@@ -1228,3 +1228,33 @@ Requirements:
 - A **State** menu next to the search box: "All states", then each state by name with its number of parks (for example "California (9)"). The menu works together with the search, the sort and the filters.
 - "Go to park" links clear the State menu.
 - Status: done.
+
+### R74. Park status map
+
+Requests from the owner (edited for clarity):
+
+> Is it possible to have a map of the US with the parks? (Discussion only. Options: sized circles, true outlines, or a zoomable map.)
+
+> A circle is fine. I want a red dot if the park is fully closed, yellow if the park has a seasonal closure, and green for all other parks. A major road closure uses a different color. (Answer to the questions: use the suggested order and color. The dots do not need a size for the park area: the same size for all parks is fine.)
+
+Requirements:
+
+- A "Park status map" section above the park table: a US map (the same map as the fall color map, R17) with one dot for each park. All dots have the same size. American Samoa and the Virgin Islands show in small boxes at the bottom right.
+- The color of each dot. The first item that applies sets the color:
+  1. Red: the park is closed (the status "Closed" from the NPS alerts). A red dot has a dark ring, because some readers cannot easily see the difference between red and green.
+  2. Purple: a major road is closed now. This includes roads closed for the season. A major road is a road of the "Seasonal road history" section, or a name with road, highway, drive, parkway, route or byway, but not a campground loop, a parking area, a picnic area, a 4WD or high-clearance road, or a backcountry road. The sources:
+     - the live road status
+     - the park road condition tables
+     - the NPS road events that close all lanes now
+     - the planned road dates of the park
+     - the seasonal closures with a road name
+     - the NPS road closure alerts
+     - the roads of the "Seasonal road history" section. Such a road is closed for the season after this year's closing date, from 2 weeks after its usual (median) closing date, or before its usual (median) opening date.
+  3. Yellow: a seasonal closure now (for example a campground, a visitor center or an area), from the seasonal closure data.
+  4. Green: none of these. Other closure alerts (for example trails or facilities) do not change the color, but they show in the tooltip.
+  5. Gray: no data yet.
+- The legend shows each color with its number of parks.
+- Mouse: put the pointer on a dot to see the park name, the color label and up to 4 reasons. A click opens the park in the table. Touch: the first tap shows the reasons, and a second tap opens the park. Keyboard: Tab to a dot, and press Enter.
+- The map updates when the data refreshes.
+- The more serious dots show on top of the other dots.
+- Status: done.
