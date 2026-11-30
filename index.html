@@ -266,9 +266,8 @@ tr.detail[hidden]{display:none}
 .dur{font-variant-numeric:tabular-nums;white-space:nowrap}
 .fallsec{margin-top:34px}
 .smapsec{margin:0 0 22px}
-.smapsec h2{font-size:22px;margin:0 0 4px;font-weight:700}
-.smapsec>p{color:var(--muted);margin:0 0 10px;max-width:80ch;font-size:14px}
-.smap{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:6px;max-width:980px}
+.smapsec h2{font-size:22px;margin:0 0 8px;font-weight:700}
+.smap{position:relative;border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:6px}
 .smap svg{display:block;width:100%;height:auto}
 .smap .sdot{cursor:pointer;outline:none}
 .smap .sdot:focus-visible{stroke:var(--info);stroke-width:3}
@@ -439,7 +438,6 @@ footer a{color:var(--info)}
 
   <section class="smapsec" id="statusmap" aria-labelledby="smh">
     <h2 id="smh">Park status map</h2>
-    <p>The status of each park now, from the NPS alerts, the road data and the seasonal closures. Put the pointer on a park (or tap it) to see the reasons. Click a park to open it in the table.</p>
     <div class="smap" id="smapbox"><p class="none" style="padding:12px">Loading the map…</p></div>
     <div class="flegend" id="slegend"></div>
   </section>
