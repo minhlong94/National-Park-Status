@@ -413,7 +413,7 @@ footer a{color:var(--info)}
     <span><i class="dot" id="d-wx"></i><b>Weather</b> <span id="s-wx">waiting</span></span>
     <span><i class="dot" id="d-nws"></i><b>NWS warnings</b> <span id="s-nws">waiting</span></span>
     <span><i class="dot" id="d-roads"></i><b>Live road status</b> <span id="s-roads">waiting</span></span>
-    <span><i class="dot" id="d-ffp"></i><b>Flash flood rating</b> <span id="s-ffp">waiting</span></span>
+    <span><i class="dot" id="d-ffp"></i><b>NWS flash flood rating (5 Utah parks)</b> <span id="s-ffp" title="The NWS Salt Lake City rating covers Arches, Bryce Canyon, Canyonlands, Capitol Reef and Zion, from about May to October. The other ratings on this page are estimates by this page (est.).">waiting</span></span>
   </div>
 
   <details class="settings" id="settings">
@@ -2077,11 +2077,11 @@ async function loadFFP(){
   const none = why => { state.ffp = {issued: null, days: [], parks: {}}; setSrc("ffp", "ok", why); };
   const list = await get("https://api.weather.gov/products/types/RRA/locations/SLC");
   const item = (list["@graph"] || []).find(x => /flash flood|hydrologic/i.test(x.productName || "")) || (list["@graph"] || [])[0];
-  if (!item) return none("no NWS rating now (only in the flash flood season)");
+  if (!item) return none("not issued now (May to October only). The page shows its estimate (est.).");
   if (Date.now() - Date.parse(item.issuanceTime) > 36 * 3600000)
-    return none(`no NWS rating now (last on ${fmtD(new Date(item.issuanceTime).toLocaleDateString("en-CA", {timeZone: "America/Denver"}))})`);
+    return none(`not issued now (last on ${fmtD(new Date(item.issuanceTime).toLocaleDateString("en-CA", {timeZone: "America/Denver"}))}). The page shows its estimate (est.).`);
   const text = (await get(item["@id"])).productText || "";
-  if (!/Flash Flood Potential Rating/i.test(text)) return none("no NWS rating now (only in the flash flood season)");
+  if (!/Flash Flood Potential Rating/i.test(text)) return none("not issued now (May to October only). The page shows its estimate (est.).");
   const days = [...text.matchAll(/\.\.\.([A-Z ]+?)\.\.\./g)].map(m => m[1].trim());
   const parks = {};
   text.split("\n").forEach(line => {
@@ -2093,7 +2093,7 @@ async function loadFFP(){
   });
   if (!Object.keys(parks).length) throw new Error("rating not read");
   state.ffp = {issued: item.issuanceTime, days, parks};
-  setSrc("ffp","ok", `${Object.keys(parks).length} parks`);
+  setSrc("ffp","ok", `${Object.keys(parks).length} parks rated`);
 }
 // Official rating for a park, or null. A rating older than 36 hours is not used.
 // Official rating for a park by date (YYYY-MM-DD), or null. The product gives "TODAY" and the next day(s) from its issue date

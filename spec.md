@@ -1270,3 +1270,19 @@ Requirements:
 - The park status map section has no description text. It shows the heading, the map and the legend.
 - The map uses the full width of the page content (the same width as the park table).
 - Status: done.
+
+### R76. Clear text for the NWS flash flood rating source
+
+Request from the owner (edited for clarity):
+
+> The text "Flash flood rating: no NWS rating now (only in the flash flood season)" is confusing. Why do other parks still have flash flood ratings?
+
+Reason: the NWS rating covers only 5 parks in southern Utah (Arches, Bryce Canyon, Canyonlands, Capitol Reef and Zion), and only from about May to October. The ratings on the other parks (and on these 5 parks out of season) are estimates by the page (R40, R48), marked "est.".
+
+Requirements:
+
+- The source line has the name "NWS flash flood rating (5 Utah parks)".
+- Without a current NWS rating, the text is "not issued now (May to October only). The page shows its estimate (est.)." If there is an old rating, the text gives its date: "not issued now (last on Oct 15, 2026). …".
+- With a current rating, the text is "N parks rated".
+- A tooltip on the text names the 5 parks and tells that the other ratings are estimates.
+- Status: done.
