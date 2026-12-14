@@ -1286,3 +1286,19 @@ Requirements:
 - With a current rating, the text is "N parks rated".
 - A tooltip on the text names the 5 parks and tells that the other ratings are estimates.
 - Status: done.
+
+### R77. Fix: the road conditions workflow timed out
+
+Request from the owner (edited for clarity):
+
+> There is an issue in GitHub Actions. Fix it.
+
+Cause: the "Update road conditions" workflow failed on Dec 4, Dec 13 and Dec 14, 2026. The step "Get the data" stopped at its 8-minute limit. The script read the conditions pages of all parks one at a time, and the nps.gov pages are sometimes very slow (one run used 6 minutes for the first park). A run that worked used 7 minutes 40 seconds.
+
+Requirements:
+
+- The script reads 4 parks at the same time.
+- Each network step of a request has a time limit of 25 seconds. After 7 minutes, the script starts no new requests, and it saves the data that it has.
+- A park whose page did not load keeps its data from the last run. A park whose page does not exist (or has no road table) is removed.
+- The step limit is 12 minutes, and the job limit is 20 minutes.
+- Status: done.
