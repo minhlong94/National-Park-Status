@@ -9,6 +9,9 @@ A table is used when its first row has a "Road" column and a "Condition" (or "St
 The heading above the table (for example "Fruita Historic District") is the district name.
 
 The workflow .github/workflows/update-conditions.yml runs this script every 6 hours.
+
+The nps.gov pages are sometimes very slow (minutes for one page). Thus the script reads 4 parks at the same time,
+and it stops at DEADLINE (R77). A park that it could not read keeps its data from the last run.
 """
 import datetime as dt
 import html
@@ -16,7 +19,9 @@ import json
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -24,14 +29,28 @@ import fetch_history as fh  # noqa: E402  (load_parks)
 
 OUT = fh.ROOT / "data" / "road-conditions.js"
 PAGES = ["planyourvisit/conditions.htm", "planyourvisit/road-conditions.htm", "planyourvisit/roads.htm"]
+WORKERS = 4                 # parks read at the same time
+TIMEOUT = 25                # seconds for one network step of a request
+DEADLINE = 7 * 60           # seconds: after this, no new requests (the workflow step stops at 12 minutes)
+START = time.monotonic()
+
+
+def left():
+    return DEADLINE - (time.monotonic() - START)
 
 
 def get(url):
+    """The page text; "" if the page does not exist; None if the request failed or there is no time left."""
+    if left() <= 0:
+        return None
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=30) as r:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=max(5, min(TIMEOUT, left()))) as r:
             if r.geturl().rstrip("/").endswith("/index.htm"):
-                return None  # NPS sends a missing page to the park home page
+                return ""  # NPS sends a missing page to the park home page
             return r.read().decode("utf-8", "ignore")
+    except urllib.error.HTTPError as e:
+        return "" if e.code == 404 else None
     except Exception:  # noqa: BLE001
         return None
 
@@ -85,22 +104,48 @@ def road_tables(page):
     return districts
 
 
+def read_park(code):
+    """(code, data or None, True if all pages were read). A park without a table and with a failed page is not complete."""
+    complete = True
+    for pg in PAGES:
+        url = f"https://www.nps.gov/{code}/planyourvisit/{pg.split('/')[-1]}"
+        page = get(url)
+        if page is None:
+            complete = False
+            continue
+        d = road_tables(page) if page else []
+        if d:
+            m = re.search(r"(?i)road conditions? update[sd]? as of\s*([0-9/]+)", clean(page))
+            print(f"  {code}: {sum(len(x['roads']) for x in d)} roads in {len(d)} tables from {pg}", flush=True)
+            return code, {"src": url, "asOf": m.group(1) if m else "", "districts": d}, True
+    return code, None, complete
+
+
+def load_old():
+    if not OUT.exists():
+        return {}
+    m = re.search(r"window\.PARK_ROADCOND = (\{.*\});", OUT.read_text(encoding="utf-8"), re.S)
+    return json.loads(m.group(1)).get("parks", {}) if m else {}
+
+
 def main():
     parks = fh.load_parks()
-    out = {"built": dt.datetime.utcnow().strftime("%Y-%m-%dT%H:%MZ"), "parks": {}}
-    for code in sorted({p["code"] for p in parks}):
-        for pg in PAGES:
-            url = f"https://www.nps.gov/{code}/planyourvisit/{pg.split('/')[-1]}"
-            page = get(url)
-            if not page:
-                continue
-            d = road_tables(page)
-            if d:
-                m = re.search(r"(?i)road conditions? update[sd]? as of\s*([0-9/]+)", clean(page))
-                out["parks"][code] = {"src": url, "asOf": m.group(1) if m else "", "districts": d}
-                print(f"  {code}: {sum(len(x['roads']) for x in d)} roads in {len(d)} tables from {pg}", flush=True)
-                break
-        time.sleep(0.2)
+    old = load_old()
+    out = {"built": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "parks": {}}
+    codes = sorted({p["code"] for p in parks})
+    with ThreadPoolExecutor(WORKERS) as ex:
+        results = list(ex.map(read_park, codes))
+    kept = []
+    for code, data, complete in results:
+        if data:
+            out["parks"][code] = data
+        elif not complete and code in old:
+            out["parks"][code] = old[code]  # the page did not load: keep the data of the last run
+            kept.append(code)
+    out["parks"] = dict(sorted(out["parks"].items()))
+    failed = [c for c, d, ok in results if not d and not ok]
+    print(f"{len(codes)} parks in {time.monotonic() - START:.0f} s. Not read (slow or failed): {len(failed)}"
+          + (f". Kept the last data for: {kept}" if kept else ""), flush=True)
     print("parks with road condition tables:", sorted(out["parks"]), flush=True)
     OUT.write_text("// Generated by scripts/fetch_conditions.py. Do not edit by hand.\n"
                    "// n = road, c = condition, x = more text about the condition, d = date of the condition (as the park writes it).\n"

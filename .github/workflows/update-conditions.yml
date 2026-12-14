@@ -24,7 +24,7 @@ concurrency:
 jobs:
   update:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       # The default branch of the repository is gh-pages, so a scheduled run (or a run from the Actions tab) starts there.
       # The data belongs on main: such a run works on main and then publishes main to gh-pages (R47, R50).
@@ -37,7 +37,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Get the data
-        timeout-minutes: 8
+        # The script stops new requests after 7 minutes (the nps.gov pages are sometimes very slow, R77).
+        timeout-minutes: 12
         run: python3 -u scripts/fetch_conditions.py
       - name: Commit the data if it changed
         timeout-minutes: 2
