@@ -1317,3 +1317,16 @@ Requirements:
 - If the check for final visits (R63) fails, the preliminary visits stay, and the script continues.
 - If the visits of the new months do not load, the script stops without an error. It shows a warning in the workflow run. The data file does not change, and the next run tries the same months again.
 - Status: done.
+
+### R79. Fallback to the preliminary visits report
+
+Request from the owner (edited for clarity):
+
+> Add the fallback. (Answer to the question: when the NPS visit statistics service is down, use the preliminary visits report.)
+
+Requirements:
+
+- When the NPS visit statistics service (`irmaservices.nps.gov`) does not answer, the script gets the visits of the new months from the preliminary report "Park YTD Version 1" (R63), for the first park and then for all parks.
+- The months from the report are preliminary. When the statistics service answers again, the check for final visits (R63) replaces them.
+- If the report also does not load, the script stops without an error (R78). The data file does not change, and the next run tries again.
+- Status: done.
