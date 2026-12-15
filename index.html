@@ -103,6 +103,14 @@ td{padding:12px;border-bottom:1px solid var(--line);vertical-align:top}
 tr.park{cursor:pointer}
 tr.park:hover td{background:color-mix(in srgb,var(--pine) 6%,transparent)}
 .rank{font:700 22px/1 "Archivo Narrow",Arial,sans-serif;color:var(--pine);width:40px}
+.pin{all:unset;box-sizing:border-box;display:grid;place-items:center;width:30px;height:30px;margin:6px 0 0 -6px;border-radius:6px;cursor:pointer;color:var(--muted)}
+.pin svg{width:17px;height:17px}
+.pin:hover{background:var(--wash);color:var(--ink)}
+.pin:focus-visible{outline:3px solid var(--info);outline-offset:1px}
+.pin[aria-pressed="true"]{color:var(--pine)}
+.pin[aria-pressed="true"] path{fill:currentColor}
+tr.pinned td{background:var(--now-wash)}
+tr.pinlast td{border-bottom:2px solid var(--pine)}
 .pname{font-size:19px;font-weight:600;line-height:1.15}
 .pstate{font-size:13px;color:var(--muted)}
 .chip{display:inline-block;font-size:13px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap;border:1.5px solid currentColor}
@@ -967,6 +975,18 @@ const fmtInt = n => n.toLocaleString("en-US");
 // Metric units next to US units (R28)
 // ---- Units (R54): imperial (°F, in, mph, mi, ft) or metric (°C, mm, cm, km/h, km, m) ----
 // The data is in imperial units. The page changes the values when it shows them.
+// Pinned parks (R80): the browser keeps them (localStorage). They show first in the table.
+const PIN_KEY = "parkPins.v1";
+let PINS = new Set();
+try { const a = JSON.parse(localStorage.getItem(PIN_KEY) || "[]"); if (Array.isArray(a)) PINS = new Set(a.filter(x => typeof x === "string")); } catch(e){ /* no storage: no pins */ }
+const PIN_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 3.5l5 5-2.8 1.2-3.9 3.9.9 4.6-1.6 1.6-3.8-3.8-5 5-.8-.8 5-5-3.8-3.8 1.6-1.6 4.6.9 3.9-3.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>`;
+function togglePin(id){
+  if (PINS.has(id)) PINS.delete(id); else PINS.add(id);
+  try { localStorage.setItem(PIN_KEY, JSON.stringify([...PINS])); } catch(e){ /* the pin stays until the page closes */ }
+  render();
+  const b = document.querySelector(`[data-pin="${id}"]`);
+  if (b) b.focus({preventScroll: true});
+}
 const UNITS_KEY = "parkUnits.v1";
 let METRIC = false;
 try { METRIC = localStorage.getItem(UNITS_KEY) === "metric"; } catch(e){ /* no storage: imperial */ }
@@ -1973,12 +1993,17 @@ function render(){
   const match = view.filter(({p, st, c, w, warns}) => (!q || matches(p, q)) && (!state.st || parkStates(p).includes(state.st)) && bestMatch(p.id, bestSet) &&
     (f==="all" || (f==="closures" && (st.cls==="partial"||st.cls==="closed")) ||
      (f==="roads" && c.road) || (f==="trails" && c.trail) || (f==="wx" && warns.length) || (f==="flood" && (warns.some(x => floodLevel(x.event)) || ffpTop(ffpFor(p, w, warns)).lvl >= 2)) || (f==="hz" && hazardDays(w).length)));
+  // Pinned parks first, in the selected sort order (R80). The sort is stable.
+  if (PINS.size) match.sort((a, b) => PINS.has(b.p.id) - PINS.has(a.p.id));
+  state.matchIds = match.map(x => x.p.id);
+  const nPinned = match.filter(x => PINS.has(x.p.id)).length;
   const pages = Math.max(1, Math.ceil(match.length / PAGE_SIZE));
   state.page = Math.min(Math.max(1, state.page), pages);
   const first = (state.page - 1) * PAGE_SIZE;
   const pageRows = match.slice(first, first + PAGE_SIZE);
   shown = match.length;
-  pageRows.forEach(({p, list, st, c, w, warns}) => {
+  pageRows.forEach(({p, list, st, c, w, warns}, i) => {
+    const pinned = PINS.has(p.id), pinLast = pinned && first + i === nPinned - 1 && nPinned < match.length;
 
     let now = `<span class="none">–</span>`, today = `<span class="none">–</span>`;
     if (w && w.current){
@@ -1994,17 +2019,17 @@ function render(){
     }
 
     const isOpen = state.open.has(p.id);
-    html.push(`<tr class="park" data-code="${p.id}" tabindex="0" aria-expanded="${isOpen}">
-      <td class="rank">${p.r}</td>
+    html.push(`<tr class="park${pinned ? " pinned" : ""}${pinLast && !isOpen ? " pinlast" : ""}" data-code="${p.id}" tabindex="0" aria-expanded="${isOpen}">
+      <td class="rank">${p.r}<button type="button" class="pin" data-pin="${p.id}" aria-pressed="${pinned}" aria-label="${pinned ? "Unpin" : "Pin"} ${esc(p.name)}" title="${pinned ? "Unpin this park" : "Pin this park to the top (saved in this browser)"}">${PIN_SVG}</button></td>
       <td><div class="pname">${esc(p.name)}</div><div class="pstate">${esc(p.st)}</div>${bestBanner(p.id)}${airportLine(p.id)}</td>
       <td class="num">${shortNum(p.v)}</td>
       <td><span class="chip ${st.cls}" title="${esc(closureNames(list, p.code).join("\n"))}">${st.label}</span>${floodBadge(warns)}${ffpBadge(p, w, warns)}</td>
       ${cell(c.road)}${cell(c.trail)}${cell(c.facility)}${cell(c.other)}
       <td>${now}</td><td>${today}</td></tr>`);
-    html.push(`<tr class="detail" data-for="${p.id}" ${isOpen? "": "hidden"}><td colspan="10">${detail(p, list, w, warns)}</td></tr>`);
+    html.push(`<tr class="detail${pinLast ? " pinlast" : ""}" data-for="${p.id}" ${isOpen? "": "hidden"}><td colspan="10">${detail(p, list, w, warns)}</td></tr>`);
   });
   tb.innerHTML = html.join("") || `<tr><td colspan="10" class="none" style="padding:18px">No parks match your search and filter.</td></tr>`;
-  $("count").textContent = shown ? `Showing ${first+1}–${first+pageRows.length} of ${shown} parks` + (shown < NP ? ` (${NP} in all)` : "") : `Showing 0 of ${NP} parks`;
+  $("count").textContent = shown ? `Showing ${first+1}–${first+pageRows.length} of ${shown} parks` + (shown < NP ? ` (${NP} in all)` : "") + (nPinned ? ` · ${nPinned} pinned` : "") : `Showing 0 of ${NP} parks`;
   renderPager(pages);
   syncDetailWidth();
   state.open.forEach(openMonthly);
@@ -2834,9 +2859,10 @@ function toggle(code){
   if (state.open.has(code)){ openMonthly(code); openRoadMap(code); }
 }
 
-$("rows").addEventListener("click", e => { const gr = e.target.closest("[data-goroad]"); if (gr){ e.stopPropagation(); showRoad(gr.dataset.goroad); return; }
+$("rows").addEventListener("click", e => { const pb = e.target.closest("[data-pin]"); if (pb){ e.stopPropagation(); togglePin(pb.dataset.pin); return; }
+  const gr = e.target.closest("[data-goroad]"); if (gr){ e.stopPropagation(); showRoad(gr.dataset.goroad); return; }
   const gc = e.target.closest("[data-gocamp]"); if (gc){ e.stopPropagation(); showCamp(gc.dataset.gocamp); return; } const tr = e.target.closest("tr.park"); if (tr && !e.target.closest("a")) toggle(tr.dataset.code); });
-$("rows").addEventListener("keydown", e => { const tr = e.target.closest("tr.park"); if (tr && (e.key==="Enter"||e.key===" ")){ e.preventDefault(); toggle(tr.dataset.code); } });
+$("rows").addEventListener("keydown", e => { const tr = e.target.closest("tr.park"); if (tr && !e.target.closest("button") && (e.key==="Enter"||e.key===" ")){ e.preventDefault(); toggle(tr.dataset.code); } });
 document.querySelectorAll("[data-f]").forEach(b => b.addEventListener("click", () => {
   document.querySelectorAll("[data-f]").forEach(x => x.setAttribute("aria-pressed", x===b));
   state.filter = b.dataset.f; state.page = 1; render();
@@ -2904,6 +2930,9 @@ function goToPark(id){
   state.page = Math.ceil(p.r / PAGE_SIZE);
   state.open.add(id);
   render();
+  // Pinned parks change the order (R80): go to the page that has the park.
+  const at = (state.matchIds || []).indexOf(id);
+  if (at >= 0 && Math.floor(at / PAGE_SIZE) + 1 !== state.page){ state.page = Math.floor(at / PAGE_SIZE) + 1; render(); }
   const row = document.querySelector(`tr.park[data-code="${id}"]`);
   if (row){ row.scrollIntoView({block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); row.focus({preventScroll: true}); }
 }
