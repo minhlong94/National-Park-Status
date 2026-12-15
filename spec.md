@@ -1302,3 +1302,18 @@ Requirements:
 - A park whose page did not load keeps its data from the last run. A park whose page does not exist (or has no road table) is removed.
 - The step limit is 12 minutes, and the job limit is 20 minutes.
 - Status: done.
+
+### R78. Fix: the park history workflow failed when the NPS statistics service was down
+
+Request from the owner (edited for clarity):
+
+> There is an issue in GitHub Actions again.
+
+Cause: on Dec 15, 2026, the "Update park history data" workflow failed. The NPS visit statistics service (`irmaservices.nps.gov`) answered "502 Bad Gateway" to all requests (an outage of the service). The script tried 3 times in a few seconds and then stopped with an error.
+
+Requirements:
+
+- When the server answers with an error from 500 to 599, the script tries 5 times. It waits 15, 30, 60 and 120 seconds between the tries.
+- If the check for final visits (R63) fails, the preliminary visits stay, and the script continues.
+- If the visits of the new months do not load, the script stops without an error. It shows a warning in the workflow run. The data file does not change, and the next run tries the same months again.
+- Status: done.
