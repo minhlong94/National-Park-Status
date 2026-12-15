@@ -1330,3 +1330,19 @@ Requirements:
 - The months from the report are preliminary. When the statistics service answers again, the check for final visits (R63) replaces them.
 - If the report also does not load, the script stops without an error (R78). The data file does not change, and the next run tries again.
 - Status: done.
+
+### R80. Pin parks to the top of the table
+
+Request from the owner (edited for clarity):
+
+> I want an option to pin specific parks to the top of the list. Save the pins only in the browser (locally).
+
+Requirements:
+
+- Each park row has a pin button under the park number. A click pins or unpins the park. The button tells its state to screen readers (pressed or not pressed), and it works with the keyboard. A click on the pin does not open the park details.
+- The pinned parks show first in the table, in the selected sort order, then the other parks. A line separates the pinned parks from the other parks. The pinned rows have a light background, and the pin is filled.
+- The search, the State menu and the filters apply to the pinned parks too.
+- The text above the table shows the number of pinned parks (for example "· 2 pinned").
+- The browser keeps the pins (localStorage, key `parkPins.v1`). They are not sent to a server. If the browser does not allow storage, the pins stay until the page closes.
+- "Go to park" links (for example from the maps) open the page that has the park, also when pins change the order.
+- Status: done.
