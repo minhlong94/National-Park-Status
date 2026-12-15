@@ -46,6 +46,7 @@ OUT = ROOT / "data" / "park-history.js"
 FIRST_MONTH = "2023-01"     # the first month in the file
 SOCKET_TIMEOUT = 20         # seconds for each network step: connect, TLS handshake, each read
 TRIES = 3                   # tries for each request
+TRIES_5XX = 5               # tries when the server answers 500 to 599 (for example 502 Bad Gateway in an outage, R78)
 SCRIPT_DEADLINE = 45 * 60   # seconds for the whole script (the first run of a year reads about 10 months for each park)
 MAX_FAILS_IN_A_ROW = 3      # stop using a host after this many parks fail one after the other
 # NPS Visitor Use Statistics reports Sequoia and Kings Canyon as separate units.
@@ -71,8 +72,8 @@ def time_left():
 def get_json(url):
     """GET a JSON document with a socket timeout and a limited number of tries."""
     print("GET", url, flush=True)
-    last = None
-    for i in range(TRIES):
+    last, i, tries = None, 0, TRIES
+    while i < tries:
         t0 = time.monotonic()
         try:
             req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "National-Park-Status data script"})
@@ -85,10 +86,22 @@ def get_json(url):
             raise
         except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError, ValueError) as e:
             last = e
-            print(f"  try {i + 1} of {TRIES} failed after {time.monotonic() - t0:.1f} s: {e}", flush=True)
-            if i < TRIES - 1:
-                time.sleep(min(2 * 2 ** i, time_left()))
-    raise RuntimeError(f"{url} failed {TRIES} times: {last}")
+            # A server error (for example 502 Bad Gateway) is often a short outage: more tries, with longer waits.
+            server = isinstance(e, urllib.error.HTTPError) and 500 <= e.code < 600
+            if server:
+                tries = TRIES_5XX
+            print(f"  try {i + 1} of {tries} failed after {time.monotonic() - t0:.1f} s: {e}", flush=True)
+            if i < tries - 1:
+                time.sleep(min((15 if server else 2) * 2 ** i, time_left()))
+            i += 1
+    raise RuntimeError(f"{url} failed {tries} times: {last}")
+
+
+def service_down(what, e):
+    """The NPS visit statistics service does not answer: stop without an error (R78).
+    The data file does not change, and the next run tries the same months again."""
+    print(f"::warning::{what}: the NPS visit statistics service did not answer ({e}). "
+          "The data file did not change. The next run tries again.", flush=True)
 
 
 # ---- months ----
@@ -448,8 +461,13 @@ def main():
     store = load_store()
     if store is not None and backfill_new_parks(store, parks):
         save_store(store)
-    if store is not None and finalize_prelim(store, parks):
-        save_store(store)
+    if store is not None:
+        try:
+            if finalize_prelim(store, parks):
+                save_store(store)
+        except RuntimeError as e:
+            # Not necessary for this run: the preliminary visits stay, and the next run tries again.
+            print(f"::warning::The check for final visits failed ({e}). The preliminary visits stay.", flush=True)
     target = last_complete_month(today)  # the newest month that has ended
 
     if store is None:
@@ -465,7 +483,10 @@ def main():
     first = parks[0]
     print(f"Checking {start} to {target} for the first park, {first['name']}.", flush=True)
     code1 = stats_code(first)
-    v1 = fetch_visits([code1], start, target).get(code1, {})
+    try:
+        v1 = fetch_visits([code1], start, target).get(code1, {})
+    except RuntimeError as e:
+        return service_down("Visits of the first park", e)
     w1 = fetch_weather(first, start, target)
     cand = [add_months(start, k) for k in range(months_between(start, target) + 1)]
     # Months that the statistics service does not have yet: try the preliminary report (R63)
@@ -496,7 +517,10 @@ def main():
 
     # Step 2: all parks, new months only.
     codes = sorted({stats_code(p) for p in parks})
-    visits = fetch_visits(codes, start, end)
+    try:
+        visits = fetch_visits(codes, start, end)
+    except RuntimeError as e:
+        return service_down("Visits of all parks", e)
     errors = []
     if prelim_months:
         try:
