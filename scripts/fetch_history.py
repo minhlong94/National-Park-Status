@@ -98,9 +98,9 @@ def get_json(url):
 
 
 def service_down(what, e):
-    """The NPS visit statistics service does not answer: stop without an error (R78).
+    """The NPS visit data does not load (the statistics service, and the preliminary report as a fallback): stop without an error (R78, R79).
     The data file does not change, and the next run tries the same months again."""
-    print(f"::warning::{what}: the NPS visit statistics service did not answer ({e}). "
+    print(f"::warning::{what}: the NPS visit data did not load ({e}). "
           "The data file did not change. The next run tries again.", flush=True)
 
 
@@ -483,10 +483,14 @@ def main():
     first = parks[0]
     print(f"Checking {start} to {target} for the first park, {first['name']}.", flush=True)
     code1 = stats_code(first)
+    stats_down = False
     try:
         v1 = fetch_visits([code1], start, target).get(code1, {})
     except RuntimeError as e:
-        return service_down("Visits of the first park", e)
+        # Fallback (R79): the statistics service is down. Use the preliminary report for all new months.
+        print(f"::warning::The NPS visit statistics service did not answer ({e}). "
+              "The script uses the preliminary visits report for the new months.", flush=True)
+        v1, stats_down = {}, True
     w1 = fetch_weather(first, start, target)
     cand = [add_months(start, k) for k in range(months_between(start, target) + 1)]
     # Months that the statistics service does not have yet: try the preliminary report (R63)
@@ -499,7 +503,13 @@ def main():
             k = months_between(store["first"], add_months(mon, -12)) if store else -1
             out[mon] = rec["v"][k] if rec and 0 <= k < len(rec["v"]) else None
         return out
-    p1 = fetch_prelim_visits(code1, missing, first["name"], prev=prev_year(first)) if missing else {}
+    try:
+        p1 = fetch_prelim_visits(code1, missing, first["name"], prev=prev_year(first)) if missing else {}
+    except Exception as e:  # noqa: BLE001
+        if stats_down:
+            return service_down("Visits of the first park (also the preliminary report)", e)
+        print(f"Preliminary visits of the first park failed: {e}", flush=True)
+        p1 = {}
     end, prelim_months = None, []
     for mon in cand:
         vis = v1.get(mon) if v1.get(mon) is not None else p1.get(mon)
@@ -517,10 +527,18 @@ def main():
 
     # Step 2: all parks, new months only.
     codes = sorted({stats_code(p) for p in parks})
-    try:
-        visits = fetch_visits(codes, start, end)
-    except RuntimeError as e:
-        return service_down("Visits of all parks", e)
+    if stats_down:
+        visits = {}
+    else:
+        try:
+            visits = fetch_visits(codes, start, end)
+        except RuntimeError as e:
+            # Fallback (R79): the statistics service stopped answering. Use the preliminary report for all new months.
+            print(f"::warning::The NPS visit statistics service did not answer ({e}). "
+                  "The script uses the preliminary visits report for all parks.", flush=True)
+            visits, stats_down = {}, True
+            prelim_months = [add_months(start, k) for k in range(months_between(start, end) + 1)]
+            p1 = {mon: (v1.get(mon) if v1.get(mon) is not None else p1.get(mon)) for mon in prelim_months}
     errors = []
     if prelim_months:
         try:
@@ -534,6 +552,8 @@ def main():
                         visits.setdefault(c, {})[mon] = pv.get(c, {}).get(mon)
         except Exception as e:  # noqa: BLE001
             # Do not add months with holes. The next run tries the same months again.
+            if stats_down:
+                return service_down("Visits of all parks (also the preliminary report)", e)
             sys.exit(f"Preliminary visits failed. The data file did not change.\n{e}")
     weather, fails_in_a_row = {}, 0
     for p in parks:
