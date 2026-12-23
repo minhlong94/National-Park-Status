@@ -1395,3 +1395,46 @@ Requirements:
 - The hazard rules (R38) use the middle of the NWS snow range, and the hazard text shows the range (for example "Heavy snow – snow 3–7 in"). The rain amount (R81) is the precipitation of the grid less the water of this snow.
 - The precipitation amount on the cards and the "Now" values stay from the NWS grid (R81). If the NWS forecast text does not load, the page shows the grid values (R81) for that park.
 - Status: done.
+
+### R83. Select the unit of each quantity
+
+Request from the owner (edited for clarity):
+
+> I want a flexible selection of units: temperature, wind, visibility, rain and snow amounts, and more.
+
+Requirements:
+
+- The Units group at the top has 3 buttons: "°F · Imperial", "°C · Metric" and "Custom ▾". "Imperial" and "Metric" set all units as before (R54).
+- "Custom" opens a panel with one menu for each quantity:
+  - Temperature: °F or °C.
+  - Wind speed: mph, km/h, m/s or knots.
+  - Rain: inches or mm.
+  - Snow: inches or cm.
+  - Visibility: miles or km.
+  - Distance: miles or km.
+  - Elevation and depth (for example "9,943 ft" in the road texts): feet or meters.
+- A change in a menu shows all values again at once. The pressed button shows the state: "Imperial" or "Metric" when all units match that set, else "Custom". The tooltip of "Custom" lists the selected units.
+- The panel closes with a click outside it or with the Escape key. It works with the keyboard and fits on a phone screen.
+- The browser keeps the units (localStorage, key `parkUnits.v2`). A saved "metric" setting from R54 (`parkUnits.v1`) changes to all metric units.
+- The park details show the visibility now, from the NWS grid, when the NWS gives it.
+- The text of NPS alerts and NWS forecasts stays as the NPS and the NWS wrote it.
+- Status: done.
+
+### R84. Shorter forecast cards
+
+Request from the owner (edited for clarity):
+
+> Summarize the forecast cards. They show too much information. (With a screenshot of the Yosemite cards.)
+
+Requirements:
+
+- Each forecast card shows only:
+  - The day and the date.
+  - One weather icon and a short label (for example "Snow"). The icon is the icon of the day, or of the night when the night has worse weather (R82).
+  - The NWS high and low.
+  - The chance of precipitation.
+  - The NWS snow range if there is snow, else the precipitation amount if there is some.
+  - The hazard mark (R38), if there is one.
+- The card does not show the night line and the NWS short forecast text. The tooltip of the card has the full NWS text of the day and the night, and "NWS forecast text" under the cards has the text of all periods (R82).
+- The icon comes from the main weather of the NWS short forecast. A "Slight Chance" or "Isolated" part (for example "Slight Chance T-storms then Light Snow Likely") does not set the icon when another part has rain, snow, fog or storms. The page reads "T-storms" as thunderstorms.
+- Status: done.

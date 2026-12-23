@@ -47,6 +47,12 @@ button{font:600 14px/1 "Public Sans",system-ui,sans-serif;border-radius:6px;curs
 .units button{border:0;border-radius:0;margin:0;padding:7px 11px;background:var(--panel);color:var(--ink);font-size:13.5px;white-space:nowrap}
 .units button+button{border-left:1px solid var(--line)}
 .units button[aria-pressed="true"]{background:var(--ink);color:var(--paper);font-weight:600}
+.uwrap{position:relative}
+.upanel{position:absolute;right:0;top:calc(100% + 6px);z-index:30;display:grid;grid-template-columns:auto auto;gap:8px 12px;align-items:center;
+  padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.18);font-size:13.5px;white-space:nowrap}
+.upanel[hidden]{display:none}
+.upanel select{font:inherit;padding:5px 6px;border:1px solid var(--line);border-radius:5px;background:var(--paper);color:var(--ink)}
+@media (max-width:600px){ .upanel{left:0;right:auto} }
 button.primary{background:var(--pine);color:var(--pine-ink);border-color:var(--pine)}
 button:disabled{opacity:.6;cursor:progress}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--info);outline-offset:2px}
@@ -198,10 +204,6 @@ tr.detail[hidden]{display:none}
 .fc{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(66px,1fr);gap:5px}
 .fc>div{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;border:1px solid var(--line);border-radius:6px;padding:7px 4px;background:var(--panel);font-size:13px;min-width:0;scroll-snap-align:start}
 .fc .fd{color:var(--muted);font-size:11.5px;white-space:nowrap}
-.fc .fn{display:block;width:100%;border-top:1px dashed var(--line);margin-top:3px;padding-top:3px;color:var(--muted);font-size:11.5px;line-height:1.25}
-.fc .fn .wxi{font-size:15px;vertical-align:-2px}
-.fc .fn b{font-size:12.5px;color:var(--ink)}
-.fc .fn span:not(.wxi){display:block;overflow-wrap:anywhere}
 .nwstxt{margin-top:8px;font-size:13.5px}
 .nwstxt summary{cursor:pointer;font-weight:600}
 .nwstxt dl{margin:6px 0 0}
@@ -416,9 +418,13 @@ footer a{color:var(--info)}
       <p class="gh"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> Source code: <a href="https://github.com/minhlong94/National-Park-Status" target="_blank" rel="noopener">github.com/minhlong94/National-Park-Status</a><span class="ghsep" aria-hidden="true">·</span><span class="ghfb"><svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M2 2h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6l-3.5 3v-3H2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zm2 3v1.5h8V5H4zm0 3v1.5h5.5V8H4z"/></svg> <a href="https://forms.gle/B73GLTbAME3KaJsU8" target="_blank" rel="noopener">Send feedback</a></span></p>
     </div>
     <div class="actions">
-      <div class="units" role="group" aria-label="Units">
-        <button type="button" data-units="imperial" aria-pressed="true" title="°F, inches, mph, miles, feet">°F · Imperial</button>
-        <button type="button" data-units="metric" aria-pressed="false" title="°C, mm, cm, km/h, km, m">°C · Metric</button>
+      <div class="uwrap">
+        <div class="units" role="group" aria-label="Units">
+          <button type="button" data-units="imperial" aria-pressed="true" title="°F, inches, mph, miles, feet">°F · Imperial</button>
+          <button type="button" data-units="metric" aria-pressed="false" title="°C, mm, cm, km/h, km, m">°C · Metric</button>
+          <button type="button" data-units="custom" id="ucustom" aria-pressed="false" aria-expanded="false" aria-controls="upanel">Custom <span aria-hidden="true">▾</span></button>
+        </div>
+        <div class="upanel" id="upanel" role="group" aria-label="Unit for each quantity" hidden></div>
       </div>
       <span class="stamp" id="stamp">Not loaded yet</span>
       <button class="primary" id="refresh">Refresh data</button>
@@ -556,7 +562,7 @@ footer a{color:var(--info)}
     The page sorts each alert into a type by keywords. Read the alert text before you drive.
     The weather forecast and the warnings come from the National Weather Service (api.weather.gov). Open-Meteo gives the forecast for National Park of American Samoa (the NWS has no forecast grid there), the past snow, and the forecast of a park when the NWS does not answer.
     The visits are recreation visits in calendar year 2025, from NPS Visitor Use Statistics. NPS gives Sequoia and Kings Canyon as separate numbers.
-    Use the Units button at the top to show imperial units (°F, inches, mph, miles, feet) or metric units (°C, mm, cm, km/h, km, m). The text of NPS alerts stays as NPS wrote it.
+    Use the Units buttons at the top to show imperial units (°F, inches, mph, miles, feet) or metric units (°C, mm, cm, km/h, km, m). Use "Custom" to select the unit of each quantity (temperature, wind speed, rain, snow, visibility, distance, elevation). The text of NPS alerts stays as NPS wrote it.
   </footer>
 </div>
 
@@ -996,27 +1002,46 @@ function togglePin(id){
   const b = document.querySelector(`[data-pin="${id}"]`);
   if (b) b.focus({preventScroll: true});
 }
-const UNITS_KEY = "parkUnits.v1";
-let METRIC = false;
-try { METRIC = localStorage.getItem(UNITS_KEY) === "metric"; } catch(e){ /* no storage: imperial */ }
+// Units (R54, R83): each quantity has its own unit. "Imperial" and "Metric" set all of them.
+const UNIT_OPTS = {
+  temp: {label: "Temperature", opts: {F: "°F", C: "°C"}},
+  wind: {label: "Wind speed", opts: {mph: "mph", kmh: "km/h", ms: "m/s", kn: "knots"}},
+  rain: {label: "Rain", opts: {in: "inches", mm: "mm"}},
+  snow: {label: "Snow", opts: {in: "inches", cm: "cm"}},
+  vis: {label: "Visibility", opts: {mi: "miles", km: "km"}},
+  dist: {label: "Distance", opts: {mi: "miles", km: "km"}},
+  elev: {label: "Elevation and depth", opts: {ft: "feet", m: "meters"}},
+};
+const U_IMPERIAL = {temp: "F", wind: "mph", rain: "in", snow: "in", vis: "mi", dist: "mi", elev: "ft"};
+const U_METRIC = {temp: "C", wind: "kmh", rain: "mm", snow: "cm", vis: "km", dist: "km", elev: "m"};
+const UNITS_KEY = "parkUnits.v2";
+let U = Object.assign({}, U_IMPERIAL);
+try {
+  const saved = JSON.parse(localStorage.getItem(UNITS_KEY) || "null");
+  if (saved && typeof saved === "object") Object.keys(UNIT_OPTS).forEach(k => { if (saved[k] in UNIT_OPTS[k].opts) U[k] = saved[k]; });
+  else if (localStorage.getItem("parkUnits.v1") === "metric") U = Object.assign({}, U_METRIC); // the setting of R54
+} catch(e){ /* no storage: imperial */ }
 const toC = f => Math.round((f - 32) * 5 / 9);
 const toMm = i => Math.round(i * 25.4);
-const tNum = f => METRIC ? toC(f) : Math.round(f);          // a temperature, as a number in the selected unit
-const tU = () => METRIC ? "°C" : "°F";
+const tNum = f => U.temp === "C" ? toC(f) : Math.round(f);   // a temperature, as a number in the selected unit
+const tU = () => U.temp === "C" ? "°C" : "°F";
 const tBoth = f => `${tNum(f)}${tU()}`;                      // one temperature with its unit
 const tPair = (hi, lo) => `${tNum(hi)}° / ${tNum(lo)}${tU()}`; // high / low
-const inMm = (i, d) => METRIC ? `${toMm(i)} mm` : `${(+i).toFixed(d)} in`;            // rain
-const snowAmt = (i, d) => METRIC ? `${(i * 2.54).toFixed(Math.max(0, d))} cm` : `${(+i).toFixed(d)} in`; // snow
-const spd = mph => METRIC ? `${Math.round(mph * 1.609)} km/h` : `${Math.round(mph)} mph`;
-const dist = mi => METRIC ? `${Math.round(mi * 1.609)} km` : `${Math.round(mi)} mi`;
-const distKm = km => METRIC ? `${Math.round(km)} km` : `${Math.round(km / 1.609)} mi`;
+const inMm = (i, d) => U.rain === "mm" ? `${toMm(i)} mm` : `${(+i).toFixed(d)} in`;            // rain
+const snowAmt = (i, d) => U.snow === "cm" ? `${(i * 2.54).toFixed(Math.max(0, d))} cm` : `${(+i).toFixed(d)} in`; // snow
+const spd = mph => U.wind === "kmh" ? `${Math.round(mph * 1.609)} km/h` : U.wind === "ms" ? `${Math.round(mph * 0.44704)} m/s`
+  : U.wind === "kn" ? `${Math.round(mph * 0.868976)} kn` : `${Math.round(mph)} mph`;
+const dist = mi => U.dist === "km" ? `${Math.round(mi * 1.609)} km` : `${Math.round(mi)} mi`;
+const distKm = km => U.dist === "km" ? `${Math.round(km)} km` : `${Math.round(km / 1.609)} mi`;
+const visTxt = mi => { const v = U.vis === "km" ? mi * 1.609 : mi; return `${v < 1 ? v.toFixed(1) : v >= 10 ? Math.round(v) : Math.round(v * 2) / 2} ${U.vis}`; };
 // Lengths in the fixed texts of this page ("9,943 ft", "5 miles")
-const uText = s => !METRIC || !s ? s : String(s)
-  .replace(/(\d+(?:\.\d+)?) (?:in|inches) of (rain|snow)\b/g, (m, n, k) => k === "rain" ? `${toMm(+n)} mm of rain` : `${Math.round(n * 2.54)} cm of snow`)
+const uText = s => !s ? s : String(s)
+  .replace(/(\d+(?:\.\d+)?) (?:in|inches) of (rain|snow)\b/g, (m, n, k) => k === "rain" ? (U.rain === "mm" ? `${toMm(+n)} mm of rain` : m)
+    : U.snow === "cm" ? `${Math.round(n * 2.54)} cm of snow` : m)
   .replace(/(\d[\d,]*(?:\.\d+)?) (ft|feet|miles?|mi)\b/g, (m, n, u) => {
   const v = parseFloat(n.replace(/,/g, ""));
-  if (u === "ft" || u === "feet"){ const x = v * 0.3048; return `${x < 10 ? x.toFixed(1) : Math.round(x).toLocaleString("en-US")} m`; }
-  return `${Math.round(v * 1.609).toLocaleString("en-US")} km`;
+  if (u === "ft" || u === "feet"){ if (U.elev !== "m") return m; const x = v * 0.3048; return `${x < 10 ? x.toFixed(1) : Math.round(x).toLocaleString("en-US")} m`; }
+  return U.dist === "km" ? `${Math.round(v * 1.609).toLocaleString("en-US")} km` : m;
 });
 // Short form for big numbers (R23): 4.8M, 400K, 7.8K. Numbers under 1,000 do not change.
 function shortNum(n){
@@ -1153,7 +1178,7 @@ const cToF = c => c == null ? null : c * 9 / 5 + 32, kmhToMph = v => v == null ?
 // The NWS grid data of one point -> {current, daily} in the form that the page uses (°F, mph, inches)
 function nwsWx(P, tz, lat, lon){
   const T = nwsHours(P.temperature), AT = nwsHours(P.apparentTemperature), RH = nwsHours(P.relativeHumidity), WS = nwsHours(P.windSpeed),
-    WG = nwsHours(P.windGust), POP = nwsHours(P.probabilityOfPrecipitation), SKY = nwsHours(P.skyCover), WX = nwsHours(P.weather),
+    WG = nwsHours(P.windGust), POP = nwsHours(P.probabilityOfPrecipitation), SKY = nwsHours(P.skyCover), WX = nwsHours(P.weather), VIS = nwsHours(P.visibility),
     Q = nwsHours(P.quantitativePrecipitation, true), S = nwsHours(P.snowfallAmount, true);
   const now = Math.floor(Date.now() / 3600000), today = localDay(now, tz);
   const byDay = new Map();
@@ -1187,6 +1212,7 @@ function nwsWx(P, tz, lat, lon){
   });
   const h = T.has(now) ? now : [...T.keys()].find(k => k >= now);
   const current = {temperature_2m: cToF(T.get(h)), apparent_temperature: cToF(AT.get(h) ?? T.get(h)), relative_humidity_2m: RH.get(h) ?? null,
+    visibility: VIS.has(h) && VIS.get(h) != null ? VIS.get(h) / 1609.344 : null, // miles
     wind_speed_10m: kmhToMph(WS.get(h) ?? 0), wind_gusts_10m: kmhToMph(WG.get(h) ?? WS.get(h) ?? 0), precipitation: r2(mmToIn(Q.get(h) || 0)),
     weather_code: nwsCode([{wx: WX.get(h), pop: POP.get(h)}], mmToIn(S.get(h) || 0) * 6, SKY.get(h)), is_day: sunUp(h * 3600000, lat, lon) ? 1 : 0};
   return {current, daily, src: "nws", updated: P.updateTime || null};
@@ -1205,7 +1231,7 @@ function nwsSnow(text){
   return null;
 }
 function snowRange(r){
-  const f = v => METRIC ? String(Math.round(v * 2.54)) : String(Math.round(v * 10) / 10), u = METRIC ? " cm" : " in";
+  const f = v => U.snow === "cm" ? String(Math.round(v * 2.54)) : String(Math.round(v * 10) / 10), u = U.snow === "cm" ? " cm" : " in";
   if (!r[0]) return `< ${f(r[1]) === "0" ? "1" : f(r[1])}${u}`;
   return f(r[0]) === f(r[1]) ? f(r[0]) + u : `${f(r[0])}–${f(r[1])}${u}`;
 }
@@ -1213,7 +1239,13 @@ function snowRange(r){
 const snowTxt = (d, i) => d.snow_rng && d.snow_rng[i] ? snowRange(d.snow_rng[i]) : snowAmt(d.snowfall_sum[i], 1);
 // A weather code (for the icon and the hazard rules) from the NWS short forecast, for example "Chance Light Snow then Sunny"
 function nwsTextCode(t){
-  t = (t || "").toLowerCase();
+  // "A then B": the code of each part. A "slight chance" or "isolated" part counts only if no other part has rain, snow, fog or storms.
+  const parts = (t || "").toLowerCase().replace(/t-storms?/g, "thunderstorms").split(/ then /).map(x => ({x, c: nwsClauseCode(x)}));
+  const strong = parts.filter(p => !/^(slight chance|isolated|patchy)/.test(p.x));
+  const pick = strong.some(p => CODE_RANK(p.c) >= 3) ? strong : parts;
+  return pick.reduce((a, p) => CODE_RANK(p.c) > CODE_RANK(a) ? p.c : a, pick[0].c);
+}
+function nwsClauseCode(t){
   const sh = /showers/.test(t);
   if (/thunderstorm/.test(t)) return /hail/.test(t) ? 96 : 95;
   if (/freezing rain/.test(t)) return 66;
@@ -2480,16 +2512,15 @@ function detail(p, list, w, warns){
       const hz = dayHazard(d, i);
       if (hz) notes.push(`<li class="h${hz.lvl}"><b><span aria-hidden="true">⚠</span> ${wd}, ${md}: ${esc(hz.kind)}</b> – ${esc(hz.why.join(", "))}</li>`);
       const N = d.nws && d.nws[i], tip = N ? [N.day, N.night].filter(Boolean).map(x => `${x.name}: ${x.text}`).join("\n") : "";
-      const top = N ? (N.day
-          ? `${wxIcon(N.day.code, false, true)}<span class="fw">${esc(N.day.short)}</span><span class="ft">${tNum(N.day.temp)}°</span>`
-          : `${wxIcon(N.night.code, true, true)}<span class="fw">${esc(N.night.short)}</span>`) +
-          (N.night ? `<span class="fn">${wxIcon(N.night.code, true)} ${N.day ? "Night" : "Tonight"} <b>${tNum(N.night.temp)}°</b><span>${esc(N.day ? N.night.short : "")}</span></span>` : "")
-        : `${wxIcon(d.weather_code[i], false, true)}<span class="fw">${esc(WMO[d.weather_code[i]]||"")}</span>` +
-          `<span class="ft">${tNum(d.temperature_2m_max[i])}°<small>${tNum(d.temperature_2m_min[i])}°</small></span>`;
+      // Short card (R84): one icon and label, high and low, chance of precipitation, and the snow or rain amount if there is one.
+      // The full NWS text is in the tooltip and under the cards.
+      const snowy = d.snowfall_sum && d.snowfall_sum[i] > 0, wet = (d.precipitation_sum[i] || 0) >= 0.01;
+      const top = `${wxIcon(d.weather_code[i], !!(N && !N.day), true)}<span class="fw">${esc(WMO[d.weather_code[i]]||"")}</span>` +
+        `<span class="ft">${tNum(d.temperature_2m_max[i])}°<small>${tNum(d.temperature_2m_min[i])}°</small></span>`;
       return `<div${hz ? ` class="fhz h${hz.lvl}"` : ""}${tip || hz ? ` title="${esc([tip, hz ? hz.kind + ": " + hz.why.join(", ") : ""].filter(Boolean).join("\n"))}"` : ""}><b>${wd}</b><span class="fd">${md}</span>` +
         top +
-        `<span class="fp">${ico("💧", "Precipitation")} ${d.precipitation_probability_max[i] ?? 0}%</span><span class="fp">${inMm(d.precipitation_sum[i]||0, 2)}</span>` +
-        (d.snowfall_sum && d.snowfall_sum[i] ? `<span class="fp">${ico("❄️", "Snow")} ${snowTxt(d, i)}</span>` : "") +
+        `<span class="fp">${ico("💧", "Chance of precipitation")} ${d.precipitation_probability_max[i] ?? 0}%</span>` +
+        (snowy ? `<span class="fp">${ico("❄️", "Snow")} ${snowTxt(d, i)}</span>` : wet ? `<span class="fp" title="Precipitation">${inMm(d.precipitation_sum[i], 2)}</span>` : "") +
         (hz ? `<span class="fhl"><span aria-hidden="true">⚠</span> ${esc(hz.kind)}</span>` : "") + `</div>`;
     });
     const txt = (d.nws || []).flatMap(N => N ? [N.day, N.night].filter(Boolean) : []);
@@ -2501,6 +2532,7 @@ function detail(p, list, w, warns){
     wxHtml += fcCards(w.daily);
     const nwsLink = `https://forecast.weather.gov/MapClick.php?lat=${p.lat}&lon=${p.lon}`;
     wxHtml += `<p class="none" style="margin-top:8px">${w.current.relative_humidity_2m != null ? `Humidity ${Math.round(w.current.relative_humidity_2m)}% · ` : ""}` +
+      (w.current.visibility != null ? `Visibility ${visTxt(w.current.visibility)} · ` : "") +
       (w.src === "nws" ? `Forecast from the <a href="${esc(nwsLink)}" target="_blank" rel="noopener">National Weather Service</a> (NWS). "Now" is the NWS forecast for this hour.`
         : `Forecast from Open-Meteo${p.st === "AS" ? " (the NWS has no forecast grid for American Samoa)" : w.src === "om" ? " (the NWS forecast did not load)" : ""}.`) +
       ` The forecast is for one point near the main visitor area. In large parks, the temperature changes much with elevation.</p>`;
@@ -2758,8 +2790,8 @@ function drawMonthly(box, id){
   // 2. Temperature: floating column from the average daily low to the average daily high
   // Values in the selected units (R54): °F or °C, rain in inches or mm, snow in inches or cm
   const cv = (a, f) => a.map(v => v == null ? null : f(v));
-  const lo = cv(P.wx.lo, v => METRIC ? (v - 32) * 5 / 9 : v), hi = cv(P.wx.hi, v => METRIC ? (v - 32) * 5 / 9 : v);
-  const rainU = cv(P.wx.rain, v => METRIC ? v * 25.4 : v), snowU = cv(P.wx.snow, v => METRIC ? v * 2.54 : v);
+  const lo = cv(P.wx.lo, v => U.temp === "C" ? (v - 32) * 5 / 9 : v), hi = cv(P.wx.hi, v => U.temp === "C" ? (v - 32) * 5 / 9 : v);
+  const rainU = cv(P.wx.rain, v => U.rain === "mm" ? v * 25.4 : v), snowU = cv(P.wx.snow, v => U.snow === "cm" ? v * 2.54 : v);
   // Data labels (R57): small values on the columns. Smaller text when the months are narrow.
   const lfs = band < 26 ? 9 : 10.5;
   const dlab = (x, y, t) => `<text x="${x}" y="${y}" text-anchor="middle" font-size="${lfs}" font-weight="600" fill="var(--ink)" pointer-events="none">${t}</text>`;
@@ -2839,14 +2871,14 @@ function drawMonthly(box, id){
     ${fallHtml}
     <div class="mtitle">Temperature <span>average daily low to high, ${tU()}, last 3 years</span></div>
     <svg viewBox="0 0 ${W} ${H2}" width="${W}" height="${H2}" aria-hidden="true">${g2}</svg>
-    <div class="mtitle">Rain <span>average monthly total, ${METRIC ? "mm" : "inches"}, last 3 years</span></div>
+    <div class="mtitle">Rain <span>average monthly total, ${U.rain === "mm" ? "mm" : "inches"}, last 3 years</span></div>
     ${amountChart(rainU, "--rain")}
-    <div class="mtitle">Snow <span>average monthly total, ${METRIC ? "cm" : "inches"} of snow, last 3 years</span></div>
+    <div class="mtitle">Snow <span>average monthly total, ${U.snow === "cm" ? "cm" : "inches"} of snow, last 3 years</span></div>
     ${snowTotal >= 0.1 ? amountChart(snowU, "--snow") : `<p class="none">Almost no snow falls here in an average year.</p>`}
     <div class="mtip" hidden></div>
     <details><summary>Show the values as a table</summary><div class="tablewrap"><table>
-      <thead><tr><th>Month</th>${allYears.map(y => `<th class="num">Visits ${y}</th>`).join("")}<th class="num">Low ${tU()}</th><th class="num">High ${tU()}</th><th class="num">Rain ${METRIC ? "mm" : "in"}</th><th class="num">Snow ${METRIC ? "cm" : "in"}</th></tr></thead>
-      <tbody>${MONTHS.map((m,i) => `<tr><td>${m}</td>${allYears.map(y => { const v = fill && y === fill.year ? fill.all[i] : vis(y)[i]; return `<td class="num">${v == null ? "–" : shortNum(v)}</td>`; }).join("")}<td class="num">${lo[i] == null ? "–" : Math.round(lo[i])}</td><td class="num">${hi[i] == null ? "–" : Math.round(hi[i])}</td><td class="num">${P.wx.rain[i] == null ? "–" : METRIC ? Math.round(rainU[i]) : P.wx.rain[i]}</td><td class="num">${P.wx.snow[i] == null ? "–" : METRIC ? snowU[i].toFixed(1) : P.wx.snow[i]}</td></tr>`).join("")}</tbody>
+      <thead><tr><th>Month</th>${allYears.map(y => `<th class="num">Visits ${y}</th>`).join("")}<th class="num">Low ${tU()}</th><th class="num">High ${tU()}</th><th class="num">Rain ${U.rain === "mm" ? "mm" : "in"}</th><th class="num">Snow ${U.snow === "cm" ? "cm" : "in"}</th></tr></thead>
+      <tbody>${MONTHS.map((m,i) => `<tr><td>${m}</td>${allYears.map(y => { const v = fill && y === fill.year ? fill.all[i] : vis(y)[i]; return `<td class="num">${v == null ? "–" : shortNum(v)}</td>`; }).join("")}<td class="num">${lo[i] == null ? "–" : Math.round(lo[i])}</td><td class="num">${hi[i] == null ? "–" : Math.round(hi[i])}</td><td class="num">${P.wx.rain[i] == null ? "–" : U.rain === "mm" ? Math.round(rainU[i]) : P.wx.rain[i]}</td><td class="num">${P.wx.snow[i] == null ? "–" : U.snow === "cm" ? snowU[i].toFixed(1) : P.wx.snow[i]}</td></tr>`).join("")}</tbody>
     </table></div></details>
     <p class="msrc">Sources: NPS Visitor Use Statistics (recreation visits). Open-Meteo historical weather (ERA5 model) at the forecast point of the park. Data to ${esc(H.lastLabel)}.${H.prelimLabel ? ` Visits from ${esc(H.prelimLabel)} are preliminary. NPS makes them final in the first quarter of the next year.` : ""}${fall ? ` Fall color: NASA MODIS land surface phenology (MCD12Q2), ${(window.PARK_FOLIAGE.wide || []).includes(id) ? "21 km box (the 3 km box had no data)" : "3 km box"} at the same point.` : ""}${now && !now.stale ? " This season: USA National Phenology Network." : ""}</p>`;
 
@@ -2913,16 +2945,33 @@ function showMonthly(id){
     box.innerHTML = `<h2>Visits and climate by month</h2><p class="none">The monthly data did not load. If you opened the file directly, use a local web server (see the README).</p>`;
   });
 }
-// Units button (R54): shows all values again in the selected units
-function setUnits(metric){
-  METRIC = metric;
-  try { localStorage.setItem(UNITS_KEY, metric ? "metric" : "imperial"); } catch(e){ /* not saved */ }
-  document.querySelectorAll("[data-units]").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.units === "metric") === METRIC)));
+// Units (R54, R83): the presets and the panel with one menu for each quantity. All values show again in the new units.
+const sameU = P => Object.keys(UNIT_OPTS).every(k => U[k] === P[k]);
+function syncUnitsUI(){
+  const preset = sameU(U_IMPERIAL) ? "imperial" : sameU(U_METRIC) ? "metric" : "custom";
+  document.querySelectorAll("[data-units]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.units === preset)));
+  Object.keys(UNIT_OPTS).forEach(k => { const sel = $("u-" + k); if (sel) sel.value = U[k]; });
+  $("ucustom").title = "Select the unit of each quantity.\n" + Object.keys(UNIT_OPTS).map(k => `${UNIT_OPTS[k].label}: ${UNIT_OPTS[k].opts[U[k]]}`).join("\n");
+}
+function setUnits(next){
+  U = Object.assign({}, U, next);
+  try { localStorage.setItem(UNITS_KEY, JSON.stringify(U)); } catch(e){ /* not saved */ }
+  syncUnitsUI();
   Object.keys(bestCache).forEach(k => delete bestCache[k]); // the best time reasons have values in them
   render(); // also draws the monthly charts of the open parks again
 }
-document.querySelectorAll("[data-units]").forEach(b => b.addEventListener("click", () => setUnits(b.dataset.units === "metric")));
-document.querySelectorAll("[data-units]").forEach(b => b.setAttribute("aria-pressed", String((b.dataset.units === "metric") === METRIC)));
+$("upanel").innerHTML = Object.entries(UNIT_OPTS).map(([k, o]) =>
+  `<label for="u-${k}">${o.label}</label><select id="u-${k}" data-ukey="${k}">${Object.entries(o.opts).map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`).join("");
+$("upanel").addEventListener("change", e => { const k = e.target.dataset.ukey; if (k) setUnits({[k]: e.target.value}); });
+document.querySelectorAll("[data-units]:not(#ucustom)").forEach(b => b.addEventListener("click", () => setUnits(b.dataset.units === "metric" ? U_METRIC : U_IMPERIAL)));
+function showUPanel(open){
+  $("upanel").hidden = !open; $("ucustom").setAttribute("aria-expanded", String(open));
+  if (open) $("upanel").querySelector("select").focus();
+}
+$("ucustom").addEventListener("click", () => showUPanel($("upanel").hidden));
+document.addEventListener("click", e => { if (!$("upanel").hidden && !e.target.closest(".uwrap")) showUPanel(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("upanel").hidden){ showUPanel(false); $("ucustom").focus(); } });
+syncUnitsUI();
 let mvizTimer = 0;
 window.addEventListener("resize", () => { clearTimeout(mvizTimer); mvizTimer = setTimeout(() => {
   syncDetailWidth();
