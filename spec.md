@@ -1346,3 +1346,30 @@ Requirements:
 - The browser keeps the pins (localStorage, key `parkPins.v1`). They are not sent to a server. If the browser does not allow storage, the pins stay until the page closes.
 - "Go to park" links (for example from the maps) open the page that has the park, also when pins change the order.
 - Status: done.
+
+### R81. Weather forecast from the National Weather Service
+
+Request from the owner (edited for clarity):
+
+> Is the weather correct? The NWS forecast for Yosemite shows snow, but the page shows only rain (https://forecast.weather.gov/MapClick.php?lon=-119.59244728088379&lat=37.74539308593381). Use the NWS for the weather, because the parks are in the US.
+
+Cause: the page got its forecast from the Open-Meteo weather model. Near the freezing point, the model can give rain where the NWS forecasters give snow. For Yosemite Valley, the NWS gave 3 to 7 inches of snow on December 24 and 25, 2026. The page showed rain.
+
+Requirements:
+
+- On "Refresh data", the page gets the forecast of each park from the NWS forecast grid (`api.weather.gov/gridpoints/{office}/{x},{y}`). This replaces Open-Meteo for the current weather and the 7-day forecast (R0, R49, R66). It also applies to the Zion "Narrows upstream" point.
+- The grid cell of each forecast point is in `data/nws-grid.js`, which `scripts/build_nws_grid.py` makes. So the page needs only one request for each park. If the NWS answers "not found" for a cell, the page asks the NWS for the new cell of the point (`api.weather.gov/points`).
+- The page makes the same values from the NWS time series that it showed before:
+  - High and low temperature of each day (the NWS high and low; the low is for the night that ends in the morning of the day).
+  - Precipitation (rain and the water of the snow) and snow amounts of each day, the largest chance of precipitation, and the largest wind gust.
+  - The rain amount of each day: the precipitation less the water of the snow (about 1/10 of the snow depth). The heavy rain hazard (R38) and the flash flood estimate (R48) use this amount, so a snow day does not show "heavy rain".
+  - A weather icon for each day from the NWS weather type (thunderstorms, freezing rain, sleet, snow, rain, drizzle, fog) and the sky cover. Rain or snow counts for the icon only in hours with a chance of 25% or more.
+  - "Now": the NWS forecast for the current hour (temperature, feels-like temperature, humidity, wind, gusts, weather). Day or night comes from the position of the sun.
+- The hazard badges (R38), the flash flood estimate (R48), the weather icons (R52) and the forecast cards use these values without other changes.
+- Open-Meteo stays for:
+  - National Park of American Samoa. The NWS has no forecast grid there.
+  - A park whose NWS forecast does not load (after one more try). If the first 6 points all fail, the page asks Open-Meteo for all points at once.
+  - The past snow (R45). The NWS has no such history.
+- A park whose forecast does not load from either source keeps its saved forecast.
+- The source line shows the number of parks from each source, for example "63 parks from the NWS, 1 from Open-Meteo". The park details name the source of the forecast and link to the NWS forecast for the point.
+- Status: done.
