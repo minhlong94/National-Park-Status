@@ -1373,3 +1373,25 @@ Requirements:
 - A park whose forecast does not load from either source keeps its saved forecast.
 - The source line shows the number of parks from each source, for example "63 parks from the NWS, 1 from Open-Meteo". The park details name the source of the forecast and link to the NWS forecast for the point.
 - Status: done.
+
+### R82. Show the NWS forecast as the NWS writes it
+
+Request from the owner (edited for clarity):
+
+> Use the forecast of the NWS.
+
+Requirements:
+
+- On "Refresh data", the page also gets the NWS forecast of each park (`api.weather.gov/gridpoints/{office}/{x},{y}/forecast`): the 12-hour periods (for example "Thursday" and "Thursday Night"), as on forecast.weather.gov. The two requests of a park go at the same time.
+- Each forecast card shows:
+  - The day period: the NWS short forecast (for example "Partly Sunny"), its icon and the NWS high.
+  - The night after it: its icon, the NWS low and its short forecast.
+  - The largest NWS chance of precipitation of the two periods.
+  - The NWS snow range of the two periods together (for example "3–7 in"), from "New snow accumulation of … possible" in the NWS text.
+  - The tooltip of the card has the full NWS text of the two periods.
+- After 6 pm, the first card has only "Tonight".
+- The icon comes from the words of the NWS short forecast (thunderstorms, freezing rain, sleet, snow, rain, showers, drizzle, fog, then the sky). The icon of the day in the table row is the icon of the day period. It is the icon of the night when the night has rain, snow, fog or storms that are worse.
+- Under the cards, "NWS forecast text" (closed at first) shows the full NWS text of each period.
+- The hazard rules (R38) use the middle of the NWS snow range, and the hazard text shows the range (for example "Heavy snow – snow 3–7 in"). The rain amount (R81) is the precipitation of the grid less the water of this snow.
+- The precipitation amount on the cards and the "Now" values stay from the NWS grid (R81). If the NWS forecast text does not load, the page shows the grid values (R81) for that park.
+- Status: done.
