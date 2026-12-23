@@ -198,6 +198,15 @@ tr.detail[hidden]{display:none}
 .fc{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(66px,1fr);gap:5px}
 .fc>div{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;border:1px solid var(--line);border-radius:6px;padding:7px 4px;background:var(--panel);font-size:13px;min-width:0;scroll-snap-align:start}
 .fc .fd{color:var(--muted);font-size:11.5px;white-space:nowrap}
+.fc .fn{display:block;width:100%;border-top:1px dashed var(--line);margin-top:3px;padding-top:3px;color:var(--muted);font-size:11.5px;line-height:1.25}
+.fc .fn .wxi{font-size:15px;vertical-align:-2px}
+.fc .fn b{font-size:12.5px;color:var(--ink)}
+.fc .fn span:not(.wxi){display:block;overflow-wrap:anywhere}
+.nwstxt{margin-top:8px;font-size:13.5px}
+.nwstxt summary{cursor:pointer;font-weight:600}
+.nwstxt dl{margin:6px 0 0}
+.nwstxt dt{font-weight:600;margin-top:6px}
+.nwstxt dd{margin:1px 0 0}
 .fc .ft small{display:block;font-weight:400;font-size:12.5px;color:var(--muted)}
 .fcz{list-style:none;margin:8px 0 0;padding:0;font-size:13px}
 .fcz li{border-left:4px solid var(--partial);padding:2px 0 2px 8px;margin:0 0 4px}
@@ -1182,6 +1191,76 @@ function nwsWx(P, tz, lat, lon){
     weather_code: nwsCode([{wx: WX.get(h), pop: POP.get(h)}], mmToIn(S.get(h) || 0) * 6, SKY.get(h)), is_day: sunUp(h * 3600000, lat, lon) ? 1 : 0};
   return {current, daily, src: "nws", updated: P.updateTime || null};
 }
+// ---- The NWS forecast periods (R82): the forecast as the NWS writes it ----
+// "New snow accumulation of 3 to 7 inches possible." -> [3, 7] (inches)
+const NUMW = {a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, half: 0.5};
+function nwsSnow(text){
+  const m = /new snow accumulation of ([^.]*?)(?:\s+possible)?\./i.exec(text || "");
+  if (!m) return null;
+  const t = m[1].toLowerCase(), num = w => w == null ? null : /^[\d.]+$/.test(w) ? +w : NUMW[w] ?? null;
+  let r;
+  if ((r = /less than (?:(?:a|an|one) )?(half|[\d.]+|\w+)/.exec(t))) return [0, /half/.test(t) ? 0.5 : num(r[1]) || 1];
+  if ((r = /([\d.]+|\w+) to ([\d.]+|\w+)/.exec(t)) && num(r[1]) != null && num(r[2]) != null) return [num(r[1]), num(r[2])];
+  if ((r = /(?:around|about|near) (?:an? |one )?([\d.]+|\w+)?/.exec(t))){ const v = num(r[1]) ?? 1; return [v, v]; }
+  return null;
+}
+function snowRange(r){
+  const f = v => METRIC ? String(Math.round(v * 2.54)) : String(Math.round(v * 10) / 10), u = METRIC ? " cm" : " in";
+  if (!r[0]) return `< ${f(r[1]) === "0" ? "1" : f(r[1])}${u}`;
+  return f(r[0]) === f(r[1]) ? f(r[0]) + u : `${f(r[0])}–${f(r[1])}${u}`;
+}
+// Snow of a day for the text: the NWS range if the NWS gives one, else the amount
+const snowTxt = (d, i) => d.snow_rng && d.snow_rng[i] ? snowRange(d.snow_rng[i]) : snowAmt(d.snowfall_sum[i], 1);
+// A weather code (for the icon and the hazard rules) from the NWS short forecast, for example "Chance Light Snow then Sunny"
+function nwsTextCode(t){
+  t = (t || "").toLowerCase();
+  const sh = /showers/.test(t);
+  if (/thunderstorm/.test(t)) return /hail/.test(t) ? 96 : 95;
+  if (/freezing rain/.test(t)) return 66;
+  if (/freezing drizzle/.test(t)) return 56;
+  if (/sleet|ice pellets/.test(t)) return 79;
+  if (/snow/.test(t.replace(/(areas of |patchy )?blowing snow/g, ""))){
+    if (/heavy snow/.test(t)) return sh ? 86 : 75;
+    return sh ? 85 : /light snow/.test(t) ? 71 : 73;
+  }
+  if (/blowing snow/.test(t)) return 71;
+  if (/heavy rain/.test(t)) return 65;
+  if (/rain|showers/.test(t)) return sh ? (/light/.test(t) ? 80 : 81) : /light rain/.test(t) ? 61 : 63;
+  if (/drizzle/.test(t)) return 51;
+  if (/fog/.test(t)) return /freezing fog/.test(t) ? 48 : 45;
+  if (/mostly cloudy|^cloudy| cloudy$|overcast/.test(t) && !/partly/.test(t)) return 3;
+  if (/partly/.test(t)) return 2;
+  if (/mostly (sunny|clear)/.test(t)) return 1;
+  if (/sunny|clear/.test(t)) return 0;
+  return 3;
+}
+const CODE_RANK = c => c >= 95 ? 9 : c === 66 || c === 67 || c === 56 || c === 57 ? 8 : c === 79 ? 7 : c >= 71 && c <= 77 || c === 85 || c === 86 ? 6 : c >= 51 ? 5 : c >= 45 ? 3 : c / 10; // clouds (0 to 3) rank below fog
+// Put the NWS periods into the daily values: the day period (high) and the night after it (low) of each date
+function nwsPeriods(daily, periods){
+  const P = periods.map(x => {
+    const tf = x.temperatureUnit === "C" ? cToF(x.temperature) : x.temperature, pop = x.probabilityOfPrecipitation && x.probabilityOfPrecipitation.value;
+    return {date: String(x.startTime).slice(0, 10), hour: +String(x.startTime).slice(11, 13), day: !!x.isDaytime, name: x.name, temp: tf, pop: pop || 0,
+      short: x.shortForecast || "", text: x.detailedForecast || "", code: nwsTextCode(x.shortForecast), snow: nwsSnow(x.detailedForecast)};
+  });
+  daily.nws = []; daily.snow_rng = [];
+  daily.time.forEach((t, i) => {
+    const day = P.find(x => x.day && x.date === t), night = P.find(x => !x.day && x.date === t && x.hour >= 12);
+    const parts = [day, night].filter(Boolean);
+    if (!parts.length){ daily.nws.push(null); daily.snow_rng.push(null); return; }
+    const strip = x => x && {name: x.name, temp: x.temp, pop: x.pop, short: x.short, text: x.text, code: x.code};
+    daily.nws.push({day: strip(day), night: strip(night)});
+    if (day && day.temp != null) daily.temperature_2m_max[i] = day.temp;
+    if (night && night.temp != null) daily.temperature_2m_min[i] = night.temp;
+    daily.precipitation_probability_max[i] = Math.max(...parts.map(x => x.pop));
+    // The code of the day period, or of the night when the night has rain, snow, fog or storms that are worse
+    daily.weather_code[i] = !day ? night.code : night && CODE_RANK(night.code) >= 3 && CODE_RANK(night.code) > CODE_RANK(day.code) ? night.code : day.code;
+    const sn = parts.filter(x => x.snow);
+    const rng = sn.length ? [sn.reduce((a, x) => a + x.snow[0], 0), sn.reduce((a, x) => a + x.snow[1], 0)] : null;
+    daily.snow_rng.push(rng);
+    daily.snowfall_sum[i] = rng ? Math.round((rng[0] + rng[1]) / 2 * 100) / 100 : 0; // the middle of the NWS range
+    if (daily.rain_sum) daily.rain_sum[i] = Math.max(0, Math.round((daily.precipitation_sum[i] - daily.snowfall_sum[i] / 10) * 100) / 100);
+  });
+}
 async function nwsJSON(url){
   let r;
   for (let t = 0; t < 2; t++){
@@ -1202,10 +1281,18 @@ async function nwsPointWx(lat, lon, G){
     return {o: p.gridId, x: p.gridX, y: p.gridY, tz: p.timeZone};
   };
   let g = G && G.points[key] || await cell(), j;
-  try { j = await nwsJSON(`https://api.weather.gov/gridpoints/${g.o}/${g.x},${g.y}`); }
-  catch(e){ if (e.status !== 404 && e.status !== 301) throw e; g = await cell(); j = await nwsJSON(`https://api.weather.gov/gridpoints/${g.o}/${g.x},${g.y}`); }
+  const base = () => `https://api.weather.gov/gridpoints/${g.o}/${g.x},${g.y}`;
+  // The forecast text (12-hour periods, as on forecast.weather.gov). If it fails, the page uses the grid values only.
+  let fcP = nwsJSON(base() + "/forecast").catch(() => null);
+  try { j = await nwsJSON(base()); }
+  catch(e){
+    if (e.status !== 404 && e.status !== 301) throw e;
+    g = await cell(); fcP = nwsJSON(base() + "/forecast").catch(() => null); j = await nwsJSON(base());
+  }
   const wx = nwsWx(j.properties, g.tz, lat, lon);
   if (!wx.daily.time.length || wx.current.temperature_2m == null) throw new Error("NWS grid has no data");
+  const fc = await fcP;
+  if (fc && fc.properties && fc.properties.periods) nwsPeriods(wx.daily, fc.properties.periods);
   return wx;
 }
 // Open-Meteo for the points that have no NWS forecast (American Samoa) or where the NWS did not answer
@@ -2164,7 +2251,7 @@ function render(){
         ${warns.length ? `<span class="warn">${warns.map(x=>esc(x.event)).join(", ")}</span>` : ""}</div>`;
       const d = w.daily;
       today = `<div class="wx">${wxIcon(d.weather_code[0], false, true)}<span class="tt">${tPair(d.temperature_2m_max[0], d.temperature_2m_min[0])}</span>
-        <small>${ico("💧", "Precipitation")} ${d.precipitation_probability_max[0] ?? 0}%${d.snowfall_sum[0] ? ` · ${ico("❄️", "Snow")} ${snowAmt(d.snowfall_sum[0], 1)}` : ""}</small>${hazardBadge(w)}</div>`;
+        <small>${ico("💧", "Precipitation")} ${d.precipitation_probability_max[0] ?? 0}%${d.snowfall_sum[0] ? ` · ${ico("❄️", "Snow")} ${snowTxt(d, 0)}` : ""}</small>${hazardBadge(w)}</div>`;
     } else if (warns.length){
       now = `<span class="warn">${warns.map(x=>esc(x.event)).join(", ")}</span>`;
     }
@@ -2200,7 +2287,7 @@ function dayHazard(d, i){
   const gust = d.wind_gusts_10m_max ? d.wind_gusts_10m_max[i] || 0 : 0;
   const why = []; let lvl = 0, kind = "";
   const add = (l, k, text) => { why.push(text); if (l > lvl) lvl = l; if (!kind) kind = k; };
-  if (snow >= 4 || code === 75 || code === 86) add(snow >= 8 ? 2 : 1, "Heavy snow", `snow ${snowAmt(snow, 1)}`);
+  if (snow >= 4 || code === 75 || code === 86) add(snow >= 8 ? 2 : 1, "Heavy snow", `snow ${snowTxt(d, i)}`);
   if (code === 66 || code === 67) add(2, "Freezing rain", "freezing rain (ice on roads)");
   if (code >= 95) add(code >= 96 ? 2 : 1, "Thunderstorms", code >= 96 ? "thunderstorms with hail" : "thunderstorms");
   if (rain >= 1 || code === 65 || code === 82) add(rain >= 2 ? 2 : 1, "Heavy rain", `rain ${inMm(rain, 2)}`);
@@ -2392,15 +2479,23 @@ function detail(p, list, w, warns){
       const md = dt.toLocaleDateString("en-US",{month:"short",day:"numeric"});
       const hz = dayHazard(d, i);
       if (hz) notes.push(`<li class="h${hz.lvl}"><b><span aria-hidden="true">⚠</span> ${wd}, ${md}: ${esc(hz.kind)}</b> – ${esc(hz.why.join(", "))}</li>`);
-      return `<div${hz ? ` class="fhz h${hz.lvl}" title="${esc(hz.kind + ": " + hz.why.join(", "))}"` : ""}><b>${wd}</b><span class="fd">${md}</span>` +
-        `${wxIcon(d.weather_code[i], false, true)}<span class="fw">${esc(WMO[d.weather_code[i]]||"")}</span>` +
-        `<span class="ft">${tNum(d.temperature_2m_max[i])}°<small>${tNum(d.temperature_2m_min[i])}°</small></span>` +
+      const N = d.nws && d.nws[i], tip = N ? [N.day, N.night].filter(Boolean).map(x => `${x.name}: ${x.text}`).join("\n") : "";
+      const top = N ? (N.day
+          ? `${wxIcon(N.day.code, false, true)}<span class="fw">${esc(N.day.short)}</span><span class="ft">${tNum(N.day.temp)}°</span>`
+          : `${wxIcon(N.night.code, true, true)}<span class="fw">${esc(N.night.short)}</span>`) +
+          (N.night ? `<span class="fn">${wxIcon(N.night.code, true)} ${N.day ? "Night" : "Tonight"} <b>${tNum(N.night.temp)}°</b><span>${esc(N.day ? N.night.short : "")}</span></span>` : "")
+        : `${wxIcon(d.weather_code[i], false, true)}<span class="fw">${esc(WMO[d.weather_code[i]]||"")}</span>` +
+          `<span class="ft">${tNum(d.temperature_2m_max[i])}°<small>${tNum(d.temperature_2m_min[i])}°</small></span>`;
+      return `<div${hz ? ` class="fhz h${hz.lvl}"` : ""}${tip || hz ? ` title="${esc([tip, hz ? hz.kind + ": " + hz.why.join(", ") : ""].filter(Boolean).join("\n"))}"` : ""}><b>${wd}</b><span class="fd">${md}</span>` +
+        top +
         `<span class="fp">${ico("💧", "Precipitation")} ${d.precipitation_probability_max[i] ?? 0}%</span><span class="fp">${inMm(d.precipitation_sum[i]||0, 2)}</span>` +
-        (d.snowfall_sum && d.snowfall_sum[i] ? `<span class="fp">${ico("❄️", "Snow")} ${snowAmt(d.snowfall_sum[i], 1)}</span>` : "") +
+        (d.snowfall_sum && d.snowfall_sum[i] ? `<span class="fp">${ico("❄️", "Snow")} ${snowTxt(d, i)}</span>` : "") +
         (hz ? `<span class="fhl"><span aria-hidden="true">⚠</span> ${esc(hz.kind)}</span>` : "") + `</div>`;
     });
+    const txt = (d.nws || []).flatMap(N => N ? [N.day, N.night].filter(Boolean) : []);
     return `<div class="fcw" tabindex="0" role="region" aria-label="${d.time.length}-day forecast"><div class="fc">${cards.join("")}</div></div>` +
-      (notes.length ? `<ul class="fcz">${notes.join("")}</ul>` : "");
+      (notes.length ? `<ul class="fcz">${notes.join("")}</ul>` : "") +
+      (txt.length ? `<details class="nwstxt"><summary>NWS forecast text</summary><dl>${txt.map(x => `<dt>${esc(x.name)}</dt><dd>${esc(x.text)}</dd>`).join("")}</dl></details>` : "");
   };
   if (w && w.daily){
     wxHtml += fcCards(w.daily);
