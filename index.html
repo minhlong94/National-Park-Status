@@ -560,7 +560,7 @@ footer a{color:var(--info)}
     The seasonal road dates come from the NPS Yosemite and Glacier datasets and from Rocky Mountain press releases.
     The park status comes from official NPS alerts (developer.nps.gov).
     The page sorts each alert into a type by keywords. Read the alert text before you drive.
-    The weather forecast and the warnings come from the National Weather Service (api.weather.gov). Open-Meteo gives the forecast for National Park of American Samoa (the NWS has no forecast grid there), the past snow, and the forecast of a park when the NWS does not answer.
+    The weather, the forecast and the warnings come from the National Weather Service (api.weather.gov). Open-Meteo gives only the past snow and the snow on the ground, and the monthly climate.
     The visits are recreation visits in calendar year 2025, from NPS Visitor Use Statistics. NPS gives Sequoia and Kings Canyon as separate numbers.
     Use the Units buttons at the top to show imperial units (°F, inches, mph, miles, feet) or metric units (°C, mm, cm, km/h, km, m). Use "Custom" to select the unit of each quantity (temperature, wind speed, rain, snow, visibility, distance, elevation). The text of NPS alerts stays as NPS wrote it.
   </footer>
@@ -1106,13 +1106,26 @@ async function loadNPS(){
   setSrc("nps","ok", `${(data.data||[]).length} alerts`);
 }
 
+// Snow on the ground now (inches) from the hourly snow depth of Open-Meteo: the latest value up to now.
+// The first model in the list that has a value wins (default model, then GFS, then ECMWF).
+function snowDepthNow(r){
+  const H = r && r.hourly;
+  if (!H || !H.time) return null;
+  const now = Date.now(), last = H.time.reduce((a, t, i) => Date.parse(t + "Z") <= now ? i : a, -1);
+  if (last < 0) return null;
+  const keys = Object.keys(H).filter(k => /^snow_depth/.test(k)).sort((a, b) => (a === "snow_depth" || /best_match/.test(a) ? -1 : 0) - (b === "snow_depth" || /best_match/.test(b) ? -1 : 0));
+  for (const k of keys){
+    for (let i = last; i >= Math.max(0, last - 12); i--){
+      const v = H[k][i];
+      if (v != null){ const u = (r.hourly_units && r.hourly_units[k]) || "m"; return /ft/.test(u) ? v * 12 : /cm/.test(u) ? v / 2.54 : v * 39.37; }
+    }
+  }
+  return null;
+}
 // Past snow totals in inches. The last value of the daily list is today (so far).
-function snowPast(d, cur, units){
+function snowPast(d, depth){
   const v = (d.snowfall_sum || []).map(x => x || 0), n = v.length;
   const sum = k => v.slice(Math.max(0, n - k), n).reduce((a, b) => a + b, 0);
-  let depth = cur && cur.snow_depth != null ? cur.snow_depth : null;
-  const u = units && units.snow_depth || "";
-  if (depth != null) depth = /ft/.test(u) ? depth * 12 : /^m$/.test(u) ? depth * 39.37 : depth; // to inches
   return {today: v[n - 1] || 0, y: n > 1 ? v[n - 2] : 0, d7: sum(7), d30: sum(n), depth, from: d.time ? d.time[0] : null};
 }
 // ---- Extra forecast points (R49): places outside the park point that are important for safety ----
@@ -1221,6 +1234,7 @@ function nwsWx(P, tz, lat, lon){
 // "New snow accumulation of 3 to 7 inches possible." -> [3, 7] (inches)
 const NUMW = {a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, half: 0.5};
 function nwsSnow(text){
+  if (/little or no snow accumulation/i.test(text || "")) return [0, 0];
   const m = /new snow accumulation of ([^.]*?)(?:\s+possible)?\./i.exec(text || "");
   if (!m) return null;
   const t = m[1].toLowerCase(), num = w => w == null ? null : /^[\d.]+$/.test(w) ? +w : NUMW[w] ?? null;
@@ -1273,6 +1287,11 @@ function nwsPeriods(daily, periods){
     const tf = x.temperatureUnit === "C" ? cToF(x.temperature) : x.temperature, pop = x.probabilityOfPrecipitation && x.probabilityOfPrecipitation.value;
     return {date: String(x.startTime).slice(0, 10), hour: +String(x.startTime).slice(11, 13), day: !!x.isDaytime, name: x.name, temp: tf, pop: pop || 0,
       short: x.shortForecast || "", text: x.detailedForecast || "", code: nwsTextCode(x.shortForecast), snow: nwsSnow(x.detailedForecast)};
+  }).map(x => {
+    // "Rain And Snow" with little or no snow: the rain icon
+    if (CODE_RANK(x.code) === 6 && /rain/i.test(x.short) && (!x.snow || !x.snow[1])) x.code = /shower/i.test(x.short) ? 81 : 63;
+    if (x.snow && !x.snow[1]) x.snow = null;
+    return x;
   });
   daily.nws = []; daily.snow_rng = [];
   daily.time.forEach((t, i) => {
@@ -1303,10 +1322,76 @@ async function nwsJSON(url){
   }
   const e = new Error("NWS HTTP " + r.status); e.status = r.status; throw e;
 }
+// ---- NWS zone forecast (R85): American Samoa has no NWS grid, only the text forecast of the NWS Pago Pago office ----
+const WDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const addDay = (t, n) => new Date(Date.parse(t + "T12:00:00Z") + n * 864e5).toISOString().slice(0, 10);
+// "Highs around 88" -> 88, "Lows in the upper 70s" -> 77 (°F)
+function zoneTemp(text, kind){
+  const m = new RegExp(kind + "\\s+(?:around|near|in the|of)?\\s*(upper|mid|lower)?\\s*(\\d+)(s?)", "i").exec(text || "");
+  if (!m) return null;
+  const v = +m[2];
+  return !m[3] ? v : m[1] === "upper" ? v + 7 : m[1] === "lower" ? v + 2 : v + 5;
+}
+// The chance of rain from the words of the NWS (for example "Scattered showers" -> 40%), or the percent if the text gives it
+function zonePop(text){
+  const m = /(\d+)\s+percent/i.exec(text || "");
+  if (m) return +m[1];
+  const t = (text || "").toLowerCase();
+  if (!/shower|rain|thunder|drizzle/.test(t)) return 0;
+  return /isolated|slight chance/.test(t) ? 20 : /scattered|chance/.test(t) ? 40 : /numerous|likely/.test(t) ? 70 : /widespread|definite/.test(t) ? 80 : 50;
+}
+function nwsZoneWx(periods, tz, lat, lon){
+  const today = localDay(Math.floor(Date.now() / 3600000), tz), dates = Array.from({length: 7}, (_, i) => addDay(today, i));
+  const slots = {};
+  periods.forEach((x, k) => {
+    const n = String(x.name || "").toLowerCase(), text = x.detailedForecast || "";
+    let ds = [], part = "day";
+    if (/^(today|this afternoon|rest of today|this morning)/.test(n)) ds = [dates[0]];
+    else if (/^(tonight|overnight|this evening)/.test(n)){ ds = [dates[0]]; part = "night"; }
+    else {
+      const m = new RegExp(`(${WDAYS.join("|")})( night)?(?: (and|through) (${WDAYS.join("|")})( night)?)?`).exec(n);
+      if (!m) return;
+      const a = WDAYS.indexOf(m[1]), b = m[4] ? WDAYS.indexOf(m[4]) : a, span = (b - a + 7) % 7;
+      const start = dates.findIndex((t, i) => (i > 0 || k === 0) && new Date(t + "T12:00:00Z").getUTCDay() === a);
+      if (start < 0) return;
+      for (let i = start; i <= Math.min(6, start + span); i++) ds.push(dates[i]);
+      part = m[3] ? "both" : m[2] ? "night" : "day";
+    }
+    const words = text.split(/\.\s*/).filter(z => z && !/highs|lows|winds?|temperatures|percent/i.test(z)).join(" then ");
+    const item = {name: x.name, text, short: words, code: nwsTextCode(words), pop: zonePop(text), hi: zoneTemp(text, "highs"), lo: zoneTemp(text, "lows"),
+      wind: (/winds?\s+(?:around|up to|near)?\s*(\d+)(?:\s+to\s+(\d+))?\s*mph/i.exec(text) || []).slice(1).filter(Boolean).map(Number)};
+    ds.forEach(t => { const o = slots[t] = slots[t] || {}; if (part !== "night" && !o.day) o.day = item; if (part !== "day" && !o.night) o.night = item; });
+  });
+  const daily = {time: [], weather_code: [], temperature_2m_max: [], temperature_2m_min: [], precipitation_probability_max: [], precipitation_sum: [],
+    snowfall_sum: [], rain_sum: [], wind_gusts_10m_max: [], precipitation_hours: [], nws: [], snow_rng: [], zone: true};
+  dates.forEach(t => {
+    const o = slots[t]; if (!o) return;
+    const day = o.day, night = o.night === o.day ? null : o.night, both = [day, night].filter(Boolean);
+    daily.time.push(t);
+    daily.temperature_2m_max.push(day && day.hi != null ? day.hi : night && night.hi != null ? night.hi : null);
+    daily.temperature_2m_min.push(night && night.lo != null ? night.lo : day && day.lo != null ? day.lo : null);
+    daily.weather_code.push(!day ? night.code : night && CODE_RANK(night.code) >= 3 && CODE_RANK(night.code) > CODE_RANK(day.code) ? night.code : day.code);
+    daily.precipitation_probability_max.push(Math.max(...both.map(z => z.pop)));
+    daily.precipitation_sum.push(0); daily.snowfall_sum.push(0); daily.rain_sum.push(0); daily.precipitation_hours.push(0);
+    daily.wind_gusts_10m_max.push(Math.max(0, ...both.flatMap(z => z.wind)));
+    const strip = z => z && {name: z.name, temp: z === night ? z.lo : z.hi, pop: z.pop, short: z.short, text: z.text, code: z.code};
+    daily.nws.push({day: strip(day), night: strip(night)}); daily.snow_rng.push(null);
+  });
+  if (!daily.time.length) throw new Error("NWS zone forecast has no periods");
+  // "Now": the NWS forecast of the current period (the zone forecast has no hourly values)
+  const N0 = daily.nws[0], first = N0.day || N0.night, isNight = !N0.day, temp = isNight ? daily.temperature_2m_min[0] : daily.temperature_2m_max[0];
+  const wind = Math.max(0, ...((N0.day ? slots[daily.time[0]].day : slots[daily.time[0]].night).wind));
+  return {current: {temperature_2m: temp, apparent_temperature: temp, relative_humidity_2m: null, wind_speed_10m: wind, wind_gusts_10m: wind,
+    precipitation: 0, visibility: null, weather_code: first.code, is_day: sunUp(Date.now(), lat, lon) ? 1 : 0}, daily, src: "nws", zone: true};
+}
 // The NWS forecast of one point. The grid cell comes from data/nws-grid.js. If the NWS moved the cell, the page asks for it again.
 async function nwsPointWx(lat, lon, G){
   const key = `${lat},${lon}`;
-  if (G && G.points[key] === null) throw new Error("no NWS grid here");
+  if (G && G.points[key] === null) throw new Error("no NWS forecast here");
+  if (G && G.points[key] && G.points[key].zone){
+    const z = G.points[key], j = await nwsJSON(`https://api.weather.gov/zones/forecast/${z.zone}/forecast`);
+    return nwsZoneWx((j.properties || j).periods || [], z.tz, lat, lon);
+  }
   const cell = async () => {
     const p = (await nwsJSON(`https://api.weather.gov/points/${lat.toFixed(4)},${lon.toFixed(4)}`)).properties;
     if (!p.gridId) throw new Error("no NWS grid here");
@@ -1327,23 +1412,11 @@ async function nwsPointWx(lat, lon, G){
   if (fc && fc.properties && fc.properties.periods) nwsPeriods(wx.daily, fc.properties.periods);
   return wx;
 }
-// Open-Meteo for the points that have no NWS forecast (American Samoa) or where the NWS did not answer
-async function openMeteoWx(pts){
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + pts.map(p => p.lat).join(",") + "&longitude=" + pts.map(p => p.lon).join(",") +
-    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m,precipitation,is_day"+
-    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,snowfall_sum,wind_gusts_10m_max,precipitation_hours"+
-    "&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=auto&forecast_days=7";
-  const res = await fetch(url, {cache:"no-store"});
-  if (!res.ok) throw new Error("Weather API returned HTTP " + res.status);
-  let data = await res.json();
-  if (!Array.isArray(data)) data = [data];
-  return data.map(d => Object.assign(d, {src: "om"}));
-}
 async function loadWeather(){
   setSrc("wx","busy","loading…");
   const G = await loadData("data/nws-grid.js", "NWS_GRID").catch(() => null);
   const all = [...PARKS, ...EXTRA_LIST], got = new Array(all.length).fill(null);
-  // If the first 6 points all fail, the NWS is down: the other points go to Open-Meteo at once
+  // If the first 6 points all fail, the NWS is down: the page stops asking (the parks keep their saved forecast)
   let next = 0, ok = 0, bad = 0;
   async function worker(){
     while (next < all.length){
@@ -1353,12 +1426,7 @@ async function loadWeather(){
     }
   }
   await Promise.all(Array.from({length: 6}, worker));
-  const miss = all.map((p, k) => got[k] ? -1 : k).filter(k => k >= 0);
-  let omErr = null;
-  if (miss.length){
-    try { (await openMeteoWx(miss.map(k => all[k]))).forEach((d, i) => { got[miss[i]] = d; }); } catch(e){ omErr = e; }
-  }
-  if (!got.some(Boolean)) throw omErr || new Error("The weather did not load");
+  if (!got.some(Boolean)) throw new Error("The NWS forecast did not load");
   // A park whose forecast did not load keeps its saved forecast, if there is one
   const wx = {}, old = state.wx || {};
   let kept = 0;
@@ -1367,22 +1435,25 @@ async function loadWeather(){
     else if (old[p.id] && old[p.id].daily){ wx[p.id] = Object.assign({}, old[p.id], {extra: undefined}); kept++; }
   });
   EXTRA_LIST.forEach((pt, k) => { const r = got[NP + k]; if (wx[pt.id] && r && r.daily) (wx[pt.id].extra = wx[pt.id].extra || []).push({name: pt.name, short: pt.short, src: pt.src, daily: r.daily}); });
-  // Past snow (R45): the daily snowfall of the last 30 days and the snow on the ground now, from Open-Meteo (the NWS has no such history).
-  // If this fails, the forecast still shows.
-  try{
-    const lat = PARKS.map(p=>p.lat).join(","), lon = PARKS.map(p=>p.lon).join(",");
-    const res2 = await fetch("https://api.open-meteo.com/v1/forecast?latitude="+lat+"&longitude="+lon+
-      "&current=snow_depth&daily=snowfall_sum&precipitation_unit=inch&timezone=auto&past_days=30&forecast_days=1", {cache:"no-store"});
-    if (res2.ok){
-      let past = await res2.json();
-      if (!Array.isArray(past)) past = [past];
-      PARKS.forEach((p,i) => { const d = past[i] && past[i].daily; if (wx[p.id] && d) wx[p.id].snowPast = snowPast(d, past[i].current, past[i].current_units); });
-    }
-  }catch(e){ /* no past snow */ }
+  // Past snow (R45, R85): the daily snowfall of the last 30 days and the snow on the ground now, from Open-Meteo
+  // (the NWS has no such data). If this fails, the forecast still shows.
+  const lat = PARKS.map(p=>p.lat).join(","), lon = PARKS.map(p=>p.lon).join(",");
+  const omGet = async q => { const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + q, {cache: "no-store"});
+    if (!r.ok) throw new Error(r.status); const j = await r.json(); return Array.isArray(j) ? j : [j]; };
+  const [past, deep] = await Promise.all([
+    omGet("&daily=snowfall_sum&precipitation_unit=inch&timezone=auto&past_days=30&forecast_days=1").catch(() => null),
+    // The default US model (HRRR) has no snow depth for the first hours, so the page asks the global models too
+    omGet("&hourly=snow_depth&models=best_match,gfs_global,ecmwf_ifs025&timezone=GMT&past_days=2&forecast_days=1")
+      .catch(() => omGet("&hourly=snow_depth&models=gfs_global&timezone=GMT&past_days=2&forecast_days=1")).catch(() => null)]);
+  PARKS.forEach((p, i) => {
+    if (!wx[p.id]) return;
+    const d = past && past[i] && past[i].daily;
+    if (d) wx[p.id].snowPast = snowPast(d, snowDepthNow(deep && deep[i]));
+  });
   state.wx = wx;
-  const nNws = PARKS.filter((p, i) => got[i] && got[i].src === "nws").length, nOm = PARKS.filter((p, i) => got[i] && got[i].src === "om").length;
+  const nNws = PARKS.filter((p, i) => got[i]).length;
   const lost = NP - Object.keys(wx).length;
-  setSrc("wx", lost || kept ? "err" : "ok", `${nNws} parks from the NWS` + (nOm ? `, ${nOm} from Open-Meteo` : "") +
+  setSrc("wx", lost || kept ? "err" : "ok", `${nNws} parks from the NWS` +
     (kept ? `, ${kept} saved` : "") + (lost ? `, ${lost} did not load` : ""));
 }
 
@@ -2464,7 +2535,7 @@ function snowPastHTML(w){
   return `<h2 style="margin-top:14px">Past snow</h2><table class="spast"><tbody>
     ${row("Today (so far)", sp.today)}${row("Yesterday", sp.y)}${row("Last 7 days", sp.d7)}${row("Last 30 days", sp.d30)}
     ${row("Snow on the ground now", sp.depth)}</tbody></table>
-    <p class="none" style="margin-top:6px">From Open-Meteo for one point near the main visitor area. Snow at high places in the park can be much deeper.</p>`;
+    <p class="none" style="margin-top:6px">From Open-Meteo weather models (the NWS has no such data) for one point near the main visitor area. Snow at high places in the park can be much deeper.</p>`;
 }
 
 function floodBadge(warns){
@@ -2533,8 +2604,9 @@ function detail(p, list, w, warns){
     const nwsLink = `https://forecast.weather.gov/MapClick.php?lat=${p.lat}&lon=${p.lon}`;
     wxHtml += `<p class="none" style="margin-top:8px">${w.current.relative_humidity_2m != null ? `Humidity ${Math.round(w.current.relative_humidity_2m)}% · ` : ""}` +
       (w.current.visibility != null ? `Visibility ${visTxt(w.current.visibility)} · ` : "") +
-      (w.src === "nws" ? `Forecast from the <a href="${esc(nwsLink)}" target="_blank" rel="noopener">National Weather Service</a> (NWS). "Now" is the NWS forecast for this hour.`
-        : `Forecast from Open-Meteo${p.st === "AS" ? " (the NWS has no forecast grid for American Samoa)" : w.src === "om" ? " (the NWS forecast did not load)" : ""}.`) +
+      (w.zone ? `Forecast from the <a href="https://forecast.weather.gov/MapClick.php?zoneid=ASZ001" target="_blank" rel="noopener">NWS Pago Pago office</a> (text forecast for American Samoa). "Now" is the forecast for today or tonight. The forecast has no rain amounts, and the chance of rain comes from its words.`
+        : w.src === "nws" ? `Forecast from the <a href="${esc(nwsLink)}" target="_blank" rel="noopener">National Weather Service</a> (NWS). "Now" is the NWS forecast for this hour.`
+        : `Saved forecast from an older version of this page. Click "Refresh data" for the NWS forecast.`) +
       ` The forecast is for one point near the main visitor area. In large parks, the temperature changes much with elevation.</p>`;
   } else wxHtml += `<p class="none">The weather did not load.</p>`;
   (w && w.extra || []).forEach(x => {
