@@ -1438,3 +1438,23 @@ Requirements:
 - The card does not show the night line and the NWS short forecast text. The tooltip of the card has the full NWS text of the day and the night, and "NWS forecast text" under the cards has the text of all periods (R82).
 - The icon comes from the main weather of the NWS short forecast. A "Slight Chance" or "Isolated" part (for example "Slight Chance T-storms then Light Snow Likely") does not set the icon when another part has rain, snow, fog or storms. The page reads "T-storms" as thunderstorms.
 - Status: done.
+
+### R85. Only the NWS for the weather; Open-Meteo for the snow data
+
+Request from the owner (edited for clarity):
+
+> "Snow on the ground now" shows no value. Use Open-Meteo where it is the right source. Use only the NWS for the weather and the weather forecast.
+
+Cause: the page asked Open-Meteo for the snow depth "now". In the US, the default Open-Meteo model for the first hours is HRRR, which has no snow depth. So the value was empty.
+
+Requirements:
+
+- The current weather and the forecast come only from the NWS. The page does not use Open-Meteo for the weather or the forecast (this replaces the Open-Meteo fallback of R81).
+  - If the NWS forecast of a park does not load, the park keeps its saved forecast.
+  - National Park of American Samoa has no NWS grid. The page reads the NWS zone forecast of the NWS Pago Pago office (`api.weather.gov/zones/forecast/ASZ001/forecast`), which `data/nws-grid.js` names. The page gets the highs, the lows, the weather icon, the wind and the chance of rain from its text (for example "Scattered showers" is 40%). "Now" for this park is the forecast of today or tonight. This forecast has no rain amounts.
+- The page uses Open-Meteo only for data that the NWS does not have:
+  - The daily snowfall of the last 30 days (R45).
+  - The snow on the ground now: the hourly snow depth of the default model, GFS (`gfs_global`) and ECMWF (`ecmwf_ifs025`). The page uses the latest value up to now (not older than 12 hours) of the first model in this order that has one.
+  - The monthly climate (R56).
+- When the NWS text says "Rain And Snow" but no snow accumulation (for example "Little or no snow accumulation expected"), the card shows the rain icon, not the snow icon.
+- Status: done.
