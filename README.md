@@ -49,7 +49,8 @@ The page saves the last park statuses, live road status, weather and warnings in
 | --- | --- |
 | Park alerts and closures | [NPS API](https://www.nps.gov/subjects/developer/) (`developer.nps.gov`) |
 | Current weather and forecast | [National Weather Service](https://www.weather.gov/documentation/services-web-api) only: the forecast text of each 12-hour period (`api.weather.gov/gridpoints/…/forecast`) and the forecast grid (`api.weather.gov/gridpoints`). The grid cell of each park is in `data/nws-grid.js` (made by `scripts/build_nws_grid.py`). American Samoa has no NWS grid: the page uses the NWS zone forecast (`api.weather.gov/zones/forecast/ASZ001/forecast`) |
-| Past snow (last 30 days) and snow on the ground | [Open-Meteo](https://open-meteo.com/) (snow depth: the default model, then GFS, then ECMWF). The NWS has no such data |
+| Snow on the ground | [NOAA NOHRSC snow analysis](https://www.nohrsc.noaa.gov/nsa/) (`mapservices.weather.noaa.gov`, lower 48 states). Alaska, Hawaii and the territories: [Open-Meteo](https://open-meteo.com/) models |
+| Past snowfall (last 30 days) | [Open-Meteo](https://open-meteo.com/) weather models (estimate). The NWS has no such data |
 | Live road status (Glacier) | [Glacier road status map](https://www.nps.gov/glac/planyourvisit/directions.htm) (`carto.nps.gov/user/glaclive`) |
 | Park outlines (for the alert area) | [NPS park boundaries](https://www.nps.gov/subjects/gisandmapping/index.htm) (ArcGIS service of the NPS Land Resources Division) |
 | Flash flood potential (southern Utah) | [NWS Salt Lake City Flash Flood Potential Rating](https://forecast.weather.gov/product.php?site=NWS&product=RRA&issuedby=SLC) (`api.weather.gov`) |

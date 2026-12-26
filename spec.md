@@ -1458,3 +1458,19 @@ Requirements:
   - The monthly climate (R56).
 - When the NWS text says "Rain And Snow" but no snow accumulation (for example "Little or no snow accumulation expected"), the card shows the rain icon, not the snow icon.
 - Status: done.
+
+### R86. Snow on the ground from the NOAA snow analysis
+
+Request from the owner (edited for clarity):
+
+> The past snow shows 0 for everything (Yosemite, with a screenshot).
+
+Cause: the Open-Meteo weather models gave rain, not snow, in Yosemite Valley (the same problem as in R81). So their snowfall and snow depth were 0. The NOAA snow analysis showed about 4 inches of snow on the ground.
+
+Requirements:
+
+- "Snow on the ground now" comes from the NOAA snow analysis of the National Operational Hydrologic Remote Sensing Center (NOHRSC), for the parks in the lower 48 states. The page asks the NOAA map service for the snow depth at the park point (`mapservices.weather.noaa.gov/raster/rest/services/snow/NOHRSC_Snow_Analysis/MapServer/identify`) on "Refresh data". NOAA updates the analysis 4 times each day. It uses snow observations.
+- Alaska, Hawaii and the territories are outside the NOHRSC area. For these parks, the snow on the ground stays from Open-Meteo (R85).
+- The new snow (today, yesterday, last 7 and last 30 days) stays from Open-Meteo. NOAA has no such service. The table marks it as an estimate of the weather models, and tells that the models can give rain where snow fell.
+- "Snow on the ground now" is the first row of the table. The notes under the table name the source of each row and the time of the NOAA analysis.
+- Status: done.
