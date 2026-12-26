@@ -1106,6 +1106,20 @@ async function loadNPS(){
   setSrc("nps","ok", `${(data.data||[]).length} alerts`);
 }
 
+// Snow on the ground now (inches) from the NOAA NOHRSC snow analysis (R86): the snow depth at the point, and the time of the analysis
+const NOHRSC = "https://mapservices.weather.noaa.gov/raster/rest/services/snow/NOHRSC_Snow_Analysis/MapServer";
+async function nohrscDepth(p){
+  const url = `${NOHRSC}/identify?geometry=${p.lon},${p.lat}&geometryType=esriGeometryPoint&sr=4326&layers=all:2,3&tolerance=1` +
+    `&mapExtent=${p.lon - 0.5},${p.lat - 0.5},${p.lon + 0.5},${p.lat + 0.5}&imageDisplay=400,400,96&returnGeometry=false&f=json`;
+  const r = await fetch(url, {cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined});
+  if (!r.ok) throw new Error(r.status);
+  const res = (await r.json()).results || [];
+  const img = res.find(x => x.layerId === 3), foot = res.find(x => x.layerId === 2);
+  const v = img ? parseFloat(img.attributes["Service Pixel Value"]) : NaN; // meters
+  if (!isFinite(v) || v < 0) return null;
+  const vt = foot && foot.attributes.idp_validtime ? Date.parse(foot.attributes.idp_validtime + " UTC") : NaN;
+  return {depth: v * 39.37, time: isFinite(vt) ? vt : null};
+}
 // Snow on the ground now (inches) from the hourly snow depth of Open-Meteo: the latest value up to now.
 // The first model in the list that has a value wins (default model, then GFS, then ECMWF).
 function snowDepthNow(r){
@@ -1445,10 +1459,18 @@ async function loadWeather(){
     // The default US model (HRRR) has no snow depth for the first hours, so the page asks the global models too
     omGet("&hourly=snow_depth&models=best_match,gfs_global,ecmwf_ifs025&timezone=GMT&past_days=2&forecast_days=1")
       .catch(() => omGet("&hourly=snow_depth&models=gfs_global&timezone=GMT&past_days=2&forecast_days=1")).catch(() => null)]);
+  // Snow on the ground (R86): the NOAA snow analysis (NOHRSC) in the lower 48 states, from snow observations.
+  // Alaska, Hawaii and the territories: Open-Meteo (NOHRSC does not cover them).
+  const noaa = {};
+  const conus = PARKS.filter(p => p.lat > 24.5 && p.lat < 49.5 && p.lon > -125 && p.lon < -66.5);
+  let ni = 0;
+  await Promise.all(Array.from({length: 6}, async () => { while (ni < conus.length){ const p = conus[ni++]; noaa[p.id] = await nohrscDepth(p).catch(() => null); } }));
   PARKS.forEach((p, i) => {
     if (!wx[p.id]) return;
-    const d = past && past[i] && past[i].daily;
-    if (d) wx[p.id].snowPast = snowPast(d, snowDepthNow(deep && deep[i]));
+    const d = past && past[i] && past[i].daily, n = noaa[p.id];
+    const depth = n ? n.depth : snowDepthNow(deep && deep[i]);
+    if (d || n) wx[p.id].snowPast = Object.assign(d ? snowPast(d, depth) : {today: null, y: null, d7: null, d30: null, depth},
+      {depthSrc: n ? "noaa" : "om", depthTime: n ? n.time : null});
   });
   state.wx = wx;
   const nNws = PARKS.filter((p, i) => got[i]).length;
@@ -2531,11 +2553,15 @@ function snowLine(w){
 function snowPastHTML(w){
   const sp = w && w.snowPast;
   if (!sp) return "";
-  const row = (label, v) => `<tr><td>${label}</td><td class="num">${v == null ? "–" : snowAmt(v, 1)}</td></tr>`;
+  const row = (label, v, sup) => `<tr><td>${label}${sup ? `<sup>${sup}</sup>` : ""}</td><td class="num">${v == null ? "–" : snowAmt(v, 1)}</td></tr>`;
+  const noaa = sp.depthSrc === "noaa";
+  const when = sp.depthTime ? new Date(sp.depthTime).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
   return `<h2 style="margin-top:14px">Past snow</h2><table class="spast"><tbody>
-    ${row("Today (so far)", sp.today)}${row("Yesterday", sp.y)}${row("Last 7 days", sp.d7)}${row("Last 30 days", sp.d30)}
-    ${row("Snow on the ground now", sp.depth)}</tbody></table>
-    <p class="none" style="margin-top:6px">From Open-Meteo weather models (the NWS has no such data) for one point near the main visitor area. Snow at high places in the park can be much deeper.</p>`;
+    ${row("Snow on the ground now", sp.depth, noaa ? "1" : "2")}
+    ${row("New snow today (so far)", sp.today, "2")}${row("Yesterday", sp.y, "2")}${row("Last 7 days", sp.d7, "2")}${row("Last 30 days", sp.d30, "2")}</tbody></table>
+    <p class="none" style="margin-top:6px">${noaa ? `<sup>1</sup> <a href="https://www.nohrsc.noaa.gov/nsa/" target="_blank" rel="noopener">NOAA snow analysis</a> (NOHRSC), from snow observations${when ? `, ${esc(when)}` : ""}. ` : ""}` +
+    `<sup>2</sup> Estimate of the Open-Meteo weather models (the NWS has no such data). Near the freezing point, the models can give rain where snow fell. ` +
+    `All values are for one point near the main visitor area. Snow at high places in the park can be much deeper.</p>`;
 }
 
 function floodBadge(warns){
