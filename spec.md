@@ -1474,3 +1474,18 @@ Requirements:
 - The new snow (today, yesterday, last 7 and last 30 days) stays from Open-Meteo. NOAA has no such service. The table marks it as an estimate of the weather models, and tells that the models can give rain where snow fell.
 - "Snow on the ground now" is the first row of the table. The notes under the table name the source of each row and the time of the NOAA analysis.
 - Status: done.
+
+### R87. Count the unique visitors of the website
+
+Request from the owner (edited for clarity):
+
+> Is it possible to track the unique visits of the website? (Then:) Use GoatCounter with this code: `<script data-goatcounter="https://vankon9000.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>`.
+
+Requirements:
+
+- The page loads the GoatCounter script in the `<head>`, with the owner's site code `vankon9000`. The script address uses `https://` (not `//`), so the count also works when the file opens from the disk.
+- The script loads after the page (async). If it does not load (for example, an ad blocker stops it), the page works as before.
+- GoatCounter uses no cookies and keeps no personal data. So the page needs no cookie banner.
+- The footer of the page and the README tell the readers that the page counts visits with GoatCounter.
+- The owner sees the counts at https://vankon9000.goatcounter.com.
+- Status: done.
