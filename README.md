@@ -43,6 +43,10 @@ The table shows 10 parks on each page. The first page shows the 10 most visited 
 
 The page saves the last park statuses, live road status, weather and warnings in your browser. When you open the page again, it shows the saved data and the time of that data. If the data is older than 6 hours, the time is red. Click **Refresh data** to get new data. On your first visit, the page gets the data one time. The monthly data and the fall color data are stored in files and do not refresh with this button.
 
+## Visitor count
+
+The page counts visits with [GoatCounter](https://www.goatcounter.com/) (dashboard: https://vankon9000.goatcounter.com). GoatCounter uses no cookies and keeps no personal data. It counts unique visitors without tracking them across sites.
+
 ## Data sources
 
 | Data | Source |
