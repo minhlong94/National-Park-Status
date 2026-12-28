@@ -1489,3 +1489,17 @@ Requirements:
 - The footer of the page and the README tell the readers that the page counts visits with GoatCounter.
 - The owner sees the counts at https://vankon9000.goatcounter.com.
 - Status: done.
+
+### R88. Google Search index
+
+Request from the owner (edited for clarity):
+
+> Add this for the Google Search index: `google-site-verification: google047122189693f901.html`.
+
+Requirements:
+
+- The file `google047122189693f901.html` is in the root of the site. Its only text is `google-site-verification: google047122189693f901.html`. Google Search Console reads it to verify the owner of the URL prefix https://minhlong94.github.io/National-Park-Status/. Do not remove or change this file.
+- `sitemap.xml` in the root of the site lists the page. The owner can submit it in Google Search Console (Sitemaps).
+- The page has a `description` meta tag (the text for search results) and a `canonical` link to its address.
+- A `robots.txt` file is not added: for a GitHub Pages project site, search engines read it only at the root of the domain (minhlong94.github.io), which this repository does not control.
+- Status: done.
