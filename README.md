@@ -47,6 +47,10 @@ The page saves the last park statuses, live road status, weather and warnings in
 
 The page counts visits with [GoatCounter](https://www.goatcounter.com/) (dashboard: https://vankon9000.goatcounter.com). GoatCounter uses no cookies and keeps no personal data. It counts unique visitors without tracking them across sites.
 
+## Google Search
+
+`google047122189693f901.html` verifies the site in Google Search Console. Do not remove it. `sitemap.xml` lists the page for search engines.
+
 ## Data sources
 
 | Data | Source |
