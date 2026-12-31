@@ -1114,17 +1114,63 @@ async function loadNPS(){
 
 // Snow on the ground now (inches) from the NOAA NOHRSC snow analysis (R86): the snow depth at the point, and the time of the analysis
 const NOHRSC = "https://mapservices.weather.noaa.gov/raster/rest/services/snow/NOHRSC_Snow_Analysis/MapServer";
-async function nohrscDepth(p){
-  const url = `${NOHRSC}/identify?geometry=${p.lon},${p.lat}&geometryType=esriGeometryPoint&sr=4326&layers=all:2,3&tolerance=1` +
-    `&mapExtent=${p.lon - 0.5},${p.lat - 0.5},${p.lon + 0.5},${p.lat + 0.5}&imageDisplay=400,400,96&returnGeometry=false&f=json`;
-  const r = await fetch(url, {cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined});
+// Points for the snow in the whole park (R89): the park point first, then a grid of 24 to 30 points inside the park outline
+function parkSamples(p, B){
+  const pts = [[p.lon, p.lat]], b = B && B.parks[p.id];
+  if (!b || !b.p || !b.p.length) return pts;
+  const [w, so, e, n] = b.b, inside = (x, y) => b.p.filter(r => inRing(r, x, y)).length % 2 === 1;
+  let grid = [];
+  for (let g = 5; g <= 30; g++){
+    grid = [];
+    for (let i = 0; i < g; i++) for (let j = 0; j < g; j++){
+      const x = w + (i + 0.5) * (e - w) / g, y = so + (j + 0.5) * (n - so) / g;
+      if (inside(x, y)) grid.push([Math.round(x * 1e4) / 1e4, Math.round(y * 1e4) / 1e4]);
+    }
+    if (grid.length >= 24) break;
+  }
+  return pts.concat(grid.slice(0, 30));
+}
+// NOAA snow depth at some points (inches; null where NOAA has no value). NOAA answers each point one after the other,
+// so many points take long (about 0.4 s each).
+async function nohrscAt(pts, withTime){
+  const ext = [Math.min(...pts.map(q => q[0])) - 0.05, Math.min(...pts.map(q => q[1])) - 0.05, Math.max(...pts.map(q => q[0])) + 0.05, Math.max(...pts.map(q => q[1])) + 0.05];
+  const one = pts.length === 1;
+  const q = new URLSearchParams({geometry: one ? `${pts[0][0]},${pts[0][1]}` : JSON.stringify({points: pts, spatialReference: {wkid: 4326}}),
+    geometryType: one ? "esriGeometryPoint" : "esriGeometryMultipoint", sr: "4326", layers: withTime ? "all:2,3" : "all:3", tolerance: "0",
+    mapExtent: ext.join(","), imageDisplay: "800,800,96", returnGeometry: "false", f: "json"});
+  const r = await fetch(`${NOHRSC}/identify?${q}`, {cache: "no-store", signal: AbortSignal.timeout ? AbortSignal.timeout(40000) : undefined});
   if (!r.ok) throw new Error(r.status);
   const res = (await r.json()).results || [];
-  const img = res.find(x => x.layerId === 3), foot = res.find(x => x.layerId === 2);
-  const v = img ? parseFloat(img.attributes["Service Pixel Value"]) : NaN; // meters
-  if (!isFinite(v) || v < 0) return null;
+  const img = res.filter(x => x.layerId === 3), foot = res.find(x => x.layerId === 2);
+  if (img.length !== pts.length) throw new Error("NOAA answer does not match the points");
   const vt = foot && foot.attributes.idp_validtime ? Date.parse(foot.attributes.idp_validtime + " UTC") : NaN;
-  return {depth: v * 39.37, time: isFinite(vt) ? vt : null};
+  return {vals: img.map(x => { const v = parseFloat(x.attributes["Service Pixel Value"]); return isFinite(v) && v >= 0 ? v * 39.37 : null; }), // m -> in
+    time: isFinite(vt) ? vt : null};
+}
+// On "Refresh data": the snow depth at the park point
+async function nohrscDepth(p){
+  const a = await nohrscAt([[p.lon, p.lat]], true);
+  return a.vals[0] == null ? null : {depth: a.vals[0], time: a.time};
+}
+// When the park details open (R89): the snow in the whole park, from 24 points inside the park outline (3 requests at the same time)
+const parkSnowBusy = new Set();
+async function loadParkSnow(id){
+  const w = state.wx[id], sp = w && w.snowPast;
+  if (!sp || sp.depthSrc !== "noaa" || sp.park || parkSnowBusy.has(id)) return;
+  parkSnowBusy.add(id);
+  const PB = await loadData("data/park-bounds.js", "PARK_BOUNDS").catch(() => null);
+  const pts = parkSamples(PARK_BY[id], PB).slice(1);
+  if (!pts.length){ sp.park = {none: true}; parkSnowBusy.delete(id); return; }
+  let park;
+  try {
+    const parts = await Promise.all([0, 1, 2].map(k => pts.filter((_, i) => i % 3 === k)).filter(x => x.length).map(x => nohrscAt(x, false)));
+    const vals = parts.flatMap(x => x.vals).filter(v => v != null);
+    // NOAA gives glaciers and permanent snow very large depths (tens of meters): they count as snow, but not for the deepest snow
+    const season = vals.filter(v => v < 394); // 10 m
+    park = vals.length ? {cover: vals.filter(v => v >= 1).length / vals.length, max: season.length ? Math.max(...season) : null, glacier: vals.length - season.length, n: vals.length} : {none: true};
+  } catch(e){ park = {failed: true}; }
+  parkSnowBusy.delete(id);
+  if (state.wx[id] && state.wx[id].snowPast === sp){ sp.park = park; if (state.open.has(id)) render(); }
 }
 // Snow on the ground now (inches) from the hourly snow depth of Open-Meteo: the latest value up to now.
 // The first model in the list that has a value wins (default model, then GFS, then ECMWF).
@@ -2403,6 +2449,7 @@ function render(){
   syncDetailWidth();
   state.open.forEach(openMonthly);
   state.open.forEach(openRoadMap);
+  state.open.forEach(loadParkSnow);
   if (state.loaded){
     $("t-open").textContent=tOpen; $("t-partial").textContent=tPart; $("t-closed").textContent=tClosed;
     $("t-road").textContent=tRoad; $("t-trail").textContent=tTrail; $("t-wx").textContent=tWx;
@@ -2549,7 +2596,7 @@ function ffpHTML(p, w, warns){
 // Row: past snow, only when there is snow (R45)
 function snowLine(w){
   const sp = w && w.snowPast;
-  if (!sp || (sp.d7 < 0.05 && !(sp.depth > 0.4))) return "";
+  if (!sp || (!(sp.d7 >= 0.05) && !(sp.depth > 0.4))) return "";
   const parts = [];
   if (sp.d7 >= 0.05) parts.push(`7 days ${snowAmt(sp.d7, 1)}`);
   if (sp.depth > 0.4) parts.push(`on the ground ${snowAmt(sp.depth, 0)}`);
@@ -2562,12 +2609,16 @@ function snowPastHTML(w){
   const row = (label, v, sup) => `<tr><td>${label}${sup ? `<sup>${sup}</sup>` : ""}</td><td class="num">${v == null ? "–" : snowAmt(v, 1)}</td></tr>`;
   const noaa = sp.depthSrc === "noaa";
   const when = sp.depthTime ? new Date(sp.depthTime).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) : "";
-  return `<h2 style="margin-top:14px">Past snow</h2><table class="spast"><tbody>
-    ${row("Snow on the ground now", sp.depth, noaa ? "1" : "2")}
+  return `<h2 style="margin-top:14px">Snow</h2><table class="spast"><tbody>
+    ${row(noaa ? "Snow on the ground now (park point)" : "Snow on the ground now", sp.depth, noaa ? "1" : "2")}
+    ${!noaa ? "" : !sp.park ? `<tr><td>Snow in the whole park<sup>1</sup></td><td class="num">loading…</td></tr>`
+      : sp.park.failed ? `<tr><td>Snow in the whole park<sup>1</sup></td><td class="num">did not load</td></tr>`
+      : sp.park.none ? "" : (sp.park.max != null ? row("Deepest snow in the park", sp.park.max, "1") : "") +
+        `<tr><td>Park area with snow<sup>1</sup></td><td class="num">${Math.round(sp.park.cover * 100)}%</td></tr>`}
     ${row("New snow today (so far)", sp.today, "2")}${row("Yesterday", sp.y, "2")}${row("Last 7 days", sp.d7, "2")}${row("Last 30 days", sp.d30, "2")}</tbody></table>
-    <p class="none" style="margin-top:6px">${noaa ? `<sup>1</sup> <a href="https://www.nohrsc.noaa.gov/nsa/" target="_blank" rel="noopener">NOAA snow analysis</a> (NOHRSC), from snow observations${when ? `, ${esc(when)}` : ""}. ` : ""}` +
+    <p class="none" style="margin-top:6px">${noaa ? `<sup>1</sup> <a href="https://www.nohrsc.noaa.gov/nsa/" target="_blank" rel="noopener">NOAA snow analysis</a> (NOHRSC), from snow observations${when ? `, ${esc(when)}` : ""}.${sp.park && sp.park.n ? ` The whole-park values come from ${sp.park.n} points inside the park outline (snow: 1 inch or more).${sp.park.glacier ? " Glaciers and permanent snow are not in the deepest snow." : ""}` : ""} ` : ""}` +
     `<sup>2</sup> Estimate of the Open-Meteo weather models (the NWS has no such data). Near the freezing point, the models can give rain where snow fell. ` +
-    `All values are for one point near the main visitor area. Snow at high places in the park can be much deeper.</p>`;
+    `The other values are for one point near the main visitor area${noaa ? "" : ". Snow at high places in the park can be much deeper"}.</p>`;
 }
 
 function floodBadge(warns){
@@ -3259,7 +3310,7 @@ function toggle(code){
   const row = document.querySelector(`tr.park[data-code="${code}"]`);
   const det = document.querySelector(`tr.detail[data-for="${code}"]`);
   if (row && det){ det.hidden = !state.open.has(code); row.setAttribute("aria-expanded", state.open.has(code)); }
-  if (state.open.has(code)){ openMonthly(code); openRoadMap(code); }
+  if (state.open.has(code)){ openMonthly(code); openRoadMap(code); loadParkSnow(code); }
 }
 
 $("rows").addEventListener("click", e => { const pb = e.target.closest("[data-pin]"); if (pb){ e.stopPropagation(); togglePin(pb.dataset.pin); return; }
