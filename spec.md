@@ -1503,3 +1503,23 @@ Requirements:
 - The page has a `description` meta tag (the text for search results) and a `canonical` link to its address.
 - A `robots.txt` file is not added: for a GitHub Pages project site, search engines read it only at the root of the domain (minhlong94.github.io), which this repository does not control.
 - Status: done.
+
+### R89. Snow in the whole park
+
+Request from the owner (edited for clarity):
+
+> "Snow on the ground" for Yosemite shows 0 again.
+
+Cause: the NOAA analysis of December 30, 2026 gave no snow at the park point on the floor of Yosemite Valley (about 4,000 ft). Higher in the park, the snow was deep (for example about 48 inches at Badger Pass and 41 inches at Tuolumne Meadows). One point does not show the snow of a large park.
+
+Requirements:
+
+- On "Refresh data", the page gets the NOAA snow depth at the park point only (R86), because NOAA answers fast for one point.
+- When a park in the lower 48 states opens, the page also gets the NOAA snow depth at 24 to 30 points on a grid inside the park outline (`data/park-bounds.js`). It sends the points in 3 requests at the same time (NOAA answers each point one after the other, about 0.4 s each). While they load, the table shows "loading…".
+- The snow table shows:
+  - "Snow on the ground now (park point)".
+  - "Deepest snow in the park": the largest value of the grid points. NOAA gives glaciers and permanent snow depths of more than 10 m (394 inches). These values count as snow, but not for the deepest snow.
+  - "Park area with snow": the share of the grid points with 1 inch of snow or more.
+- The note under the table tells how many points the park values come from.
+- The heading of the table is "Snow" (before: "Past snow").
+- Status: done.
